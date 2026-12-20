@@ -1,5 +1,6 @@
 Imports System.IO
 Imports System.Text
+Imports System.Text.RegularExpressions
 Imports System.Threading.Tasks
 Imports System.Windows.Controls
 Imports System.Windows.Markup
@@ -9,7 +10,7 @@ Imports System.Xml.Linq
 
 ''' <summary>
 ''' 通用插件功能页：左侧边栏「插件」分类下每个插件对应一个，内容由插件的 Custom.xaml 渲染，
-''' 控件通过 Tag 属性声明功能指令（mirror / setting / state / clash / open / run / download / extract）。
+''' 控件通过 Tag 属性声明功能指令（mirror / setting / state / clash / open / run / download / extract / tool）。
 ''' </summary>
 Public Class PagePluginHost
 
@@ -336,8 +337,256 @@ Public Class PagePluginHost
             Case "clash"
                 Dim subCmd = If(parts.Length >= 2, parts(1).Trim().ToLower(), "")
                 AddHandler btn.Click, Sub(s, ev) HandleClashButtonClick(subCmd)
+            Case "tool"
+                If parts.Length < 4 Then
+                    AddHandler btn.Click, Sub(s, ev) Hint("tool 指令格式：tool|工具相对路径|参数模板|状态文本控件名|下拉框控件名（可省略）", HintType.Red)
+                    Return
+                End If
+                Dim exeRel = parts(1).Trim()
+                Dim argTemplate = parts(2)
+                Dim statusName = parts(3).Trim()
+                Dim comboName = If(parts.Length >= 5, parts(4).Trim(), "")
+                AddHandler btn.Click, Sub(s, ev) RunPluginTool(btn, exeRel, argTemplate, statusName, comboName)
         End Select
     End Sub
+
+    '================ 插件工具指令（tool） ================
+
+    ''' <summary>
+    ''' 运行插件目录里的工具程序，并把命名控件（TextBox / ComboBox / CheckBox）的值通过 {控件名} 传入参数。
+    ''' 工具的标准输出协议（每行一条，UTF-8）：
+    '''   STATUS|文本        设置状态文本控件内容
+    '''   APPEND|文本        追加状态文本
+    '''   ITEM|显示文字|值   向下拉框添加一项（值写入 ComboBoxItem.Tag）
+    '''   SELECT|值          选中下拉框中对应值的项
+    '''   HINT|green/red|文本 左下角提示
+    ''' </summary>
+    Private Sub RunPluginTool(btn As Button, ExeRel As String, ArgTemplate As String, StatusName As String, ComboName As String)
+        Dim target As String
+        Try
+            target = ModPluginManager.ResolvePluginPath(_entry, ExeRel)
+        Catch ex As Exception
+            Hint("找不到插件工具：" & ExeRel, HintType.Red)
+            Return
+        End Try
+        If Not IO.File.Exists(target) Then
+            Hint("找不到插件工具：" & ExeRel, HintType.Red)
+            Return
+        End If
+        Dim comboBox As ComboBox = If(String.IsNullOrEmpty(ComboName), Nothing, Ctl(Of ComboBox)(ComboName))
+        Dim statusBox As TextBlock = If(String.IsNullOrEmpty(StatusName), Nothing, Ctl(Of TextBlock)(StatusName))
+        Dim args As String
+        Try
+            args = BuildToolArguments(ArgTemplate)
+        Catch ex As Exception
+            Hint("工具参数错误：" & ex.Message, HintType.Red)
+            Return
+        End Try
+        If comboBox IsNot Nothing Then comboBox.Items.Clear()
+        If statusBox IsNot Nothing Then statusBox.Text = "正在处理，请稍候…"
+        btn.IsEnabled = False
+        Dim wd = IO.Path.GetDirectoryName(target)
+        Task.Run(Sub()
+                     Dim hadHint As Boolean = False
+                     Dim errSb As New StringBuilder()
+                     Try
+                         Dim psi As New ProcessStartInfo With {
+                             .FileName = target,
+                             .Arguments = args,
+                             .WorkingDirectory = wd,
+                             .UseShellExecute = False,
+                             .CreateNoWindow = True,
+                             .RedirectStandardOutput = True,
+                             .RedirectStandardError = True,
+                             .StandardOutputEncoding = Encoding.UTF8,
+                             .StandardErrorEncoding = Encoding.UTF8
+                         }
+                         Using p As Process = Process.Start(psi)
+                             Dim errTask = Task.Run(Sub()
+                                                        Try
+                                                            Do While True
+                                                                Dim eline = p.StandardError.ReadLine()
+                                                                If eline Is Nothing Then Exit Do
+                                                                errSb.AppendLine(eline)
+                                                            Loop
+                                                        Catch
+                                                        End Try
+                                                    End Sub)
+                             Dim oline As String
+                             Do While True
+                                 oline = p.StandardOutput.ReadLine()
+                                 If oline Is Nothing Then Exit Do
+                                 Dim t = oline.TrimEnd()
+                                 If t.StartsWith("STATUS|") Then
+                                     Dim txt = t.Substring(7)
+                                     RunInUi(Sub()
+                                                 If statusBox IsNot Nothing Then statusBox.Text = txt
+                                             End Sub)
+                                 ElseIf t.StartsWith("APPEND|") Then
+                                     Dim txt = t.Substring(7)
+                                     RunInUi(Sub()
+                                                 If statusBox IsNot Nothing Then
+                                                     statusBox.Text = If(String.IsNullOrEmpty(statusBox.Text), txt, statusBox.Text & vbCrLf & txt)
+                                                 End If
+                                             End Sub)
+                                 ElseIf t.StartsWith("ITEM|") Then
+                                     Dim ip = t.Split(New Char() {"|"c}, 3)
+                                     If ip.Length >= 3 AndAlso comboBox IsNot Nothing Then
+                                         Dim lbl = ip(1)
+                                         Dim val = ip(2)
+                                         RunInUi(Sub()
+                                                     comboBox.Items.Add(New ComboBoxItem With {.Content = lbl, .Tag = val})
+                                                 End Sub)
+                                     End If
+                                 ElseIf t.StartsWith("SELECT|") Then
+                                     Dim val = t.Substring(7)
+                                     RunInUi(Sub()
+                                                 If comboBox Is Nothing Then Return
+                                                 For i = 0 To comboBox.Items.Count - 1
+                                                     Dim ci = TryCast(comboBox.Items(i), ComboBoxItem)
+                                                     If ci IsNot Nothing AndAlso Convert.ToString(ci.Tag) = val Then
+                                                         comboBox.SelectedIndex = i
+                                                         Exit For
+                                                     End If
+                                                 Next
+                                                 If comboBox.SelectedIndex < 0 AndAlso comboBox.Items.Count > 0 Then comboBox.SelectedIndex = 0
+                                             End Sub)
+                                 ElseIf t.StartsWith("HINT|") Then
+                                     Dim hp = t.Split(New Char() {"|"c}, 3)
+                                     If hp.Length >= 3 Then
+                                         hadHint = True
+                                         Dim htype = If(hp(1).Trim().ToLower() = "red", HintType.Red, HintType.Green)
+                                         Dim htxt = hp(2)
+                                         RunInUi(Sub() Hint(htxt, htype))
+                                     End If
+                                 ElseIf t.StartsWith("LOG|") Then
+                                     Logger.Warn("插件工具 " & _pluginId & "：" & t.Substring(4))
+                                 End If
+                             Loop
+                             p.WaitForExit()
+                             Try
+                                 errTask.Wait(1500)
+                             Catch
+                             End Try
+                             Dim exitCode = p.ExitCode
+                             Dim errText = errSb.ToString().Trim()
+                             If exitCode <> 0 AndAlso Not hadHint Then
+                                 If errText <> "" Then Logger.Warn("插件工具失败：" & _pluginId & "：" & errText)
+                                 RunInUi(Sub()
+                                             If errText <> "" Then
+                                                 Hint("运行失败：" & errText.Split(ControlChars.Lf)(0).Trim(), HintType.Red)
+                                                 If statusBox IsNot Nothing AndAlso (statusBox.Text = "" OrElse statusBox.Text = "正在处理，请稍候…") Then
+                                                     statusBox.Text = "运行失败：" & errText.Split(ControlChars.Lf)(0).Trim()
+                                                 End If
+                                             Else
+                                                 Hint("运行失败（退出码 " & exitCode & "）", HintType.Red)
+                                             End If
+                                         End Sub)
+                             ElseIf exitCode <> 0 AndAlso errText <> "" Then
+                                 Logger.Warn("插件工具 " & _pluginId & " 退出码 " & exitCode & "：" & errText)
+                             End If
+                             RunInUi(Sub()
+                                         btn.IsEnabled = True
+                                         If comboBox IsNot Nothing AndAlso comboBox.Items.Count > 0 AndAlso comboBox.SelectedIndex < 0 Then comboBox.SelectedIndex = 0
+                                     End Sub)
+                         End Using
+                     Catch ex As Exception
+                         Logger.Error(ex, "运行插件工具失败：" & _pluginId)
+                         RunInUi(Sub()
+                                     btn.IsEnabled = True
+                                     Hint("运行工具失败：" & ex.Message, HintType.Red)
+                                 End Sub)
+                     End Try
+                 End Sub)
+    End Sub
+
+    Private Function GetToolControlValue(Name As String) As String
+        Dim el As FrameworkElement = Nothing
+        If Not _named.TryGetValue(Name, el) OrElse el Is Nothing Then Return ""
+        Dim tb = TryCast(el, TextBox)
+        If tb IsNot Nothing Then Return tb.Text
+        Dim cb = TryCast(el, ComboBox)
+        If cb IsNot Nothing Then
+            Dim ci = TryCast(cb.SelectedItem, ComboBoxItem)
+            If ci IsNot Nothing Then Return Convert.ToString(ci.Tag)
+            If cb.SelectedItem IsNot Nothing Then Return cb.SelectedItem.ToString()
+            Return ""
+        End If
+        Dim chk = TryCast(el, CheckBox)
+        If chk IsNot Nothing Then Return If(chk.IsChecked.GetValueOrDefault(), "true", "false")
+        Dim txt = TryCast(el, TextBlock)
+        If txt IsNot Nothing Then Return txt.Text
+        Return ""
+    End Function
+
+    Private Function ExpandToolPlaceholders(Value As String) As String
+        Return Regex.Replace(Value, "\{([A-Za-z0-9_]+)\}", Function(m) GetToolControlValue(m.Groups(1).Value))
+    End Function
+
+    Private Function BuildToolArguments(Template As String) As String
+        Dim tokens As New List(Of String)
+        Dim cur As New StringBuilder()
+        Dim quote As Char = ControlChars.NullChar
+        Dim hasToken As Boolean = False
+        Dim i = 0
+        While i < Template.Length
+            Dim c = Template(i)
+            If quote <> ControlChars.NullChar Then
+                If c = quote Then
+                    quote = ControlChars.NullChar
+                Else
+                    cur.Append(c)
+                End If
+                hasToken = True
+            ElseIf c = """"c OrElse c = "'"c Then
+                quote = c
+                hasToken = True
+            ElseIf Char.IsWhiteSpace(c) Then
+                If hasToken Then
+                    tokens.Add(cur.ToString())
+                    cur.Clear()
+                    hasToken = False
+                End If
+            Else
+                cur.Append(c)
+                hasToken = True
+            End If
+            i += 1
+        End While
+        If quote <> ControlChars.NullChar Then Throw New Exception("参数模板里的引号没有闭合")
+        If hasToken Then tokens.Add(cur.ToString())
+        Dim sb As New StringBuilder()
+        For Each tk In tokens
+            Dim expanded = ExpandToolPlaceholders(tk)
+            If sb.Length > 0 Then sb.Append(" "c)
+            sb.Append(QuoteToolArgument(expanded))
+        Next
+        Return sb.ToString()
+    End Function
+
+    Private Shared Function QuoteToolArgument(s As String) As String
+        If s Is Nothing Then s = ""
+        If s.Length > 0 AndAlso Not s.Any(Function(c) Char.IsWhiteSpace(c) OrElse c = """"c) Then Return s
+        Dim sb As New StringBuilder()
+        sb.Append(""""c)
+        Dim bs = 0
+        For Each c In s
+            If c = "\"c Then
+                bs += 1
+            ElseIf c = """"c Then
+                sb.Append("\"c, bs * 2 + 1)
+                sb.Append(""""c)
+                bs = 0
+            Else
+                If bs > 0 Then sb.Append("\"c, bs)
+                bs = 0
+                sb.Append(c)
+            End If
+        Next
+        If bs > 0 Then sb.Append("\"c, bs * 2)
+        sb.Append(""""c)
+        Return sb.ToString()
+    End Function
 
 #End Region
 

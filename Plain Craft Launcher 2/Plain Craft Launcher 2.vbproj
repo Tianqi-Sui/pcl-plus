@@ -339,6 +339,7 @@
     <Compile Include="Modules\Minecraft\ModMinecraft.vb" />
     <Compile Include="Modules\Plugins\ModPluginApi.vb" />
     <Compile Include="Modules\Plugins\ModPluginManager.vb" />
+    <Compile Include="Modules\Plugins\ModPluginTemplateToolData.vb" />
     <Compile Include="Modules\Plugins\ModClash.vb" />
     <Compile Include="Modules\Plugins\ModPluginBuiltIn.vb" />
     <Compile Include="Modules\Minecraft\ModMultiDownload.vb" />

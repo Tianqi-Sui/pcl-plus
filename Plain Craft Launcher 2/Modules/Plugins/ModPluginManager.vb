@@ -767,7 +767,12 @@ Friend Module ModPluginManager
         File.WriteAllText(dir & "README.txt", TemplateReadmeText(), utf8)
         Directory.CreateDirectory(dir & "tools\")
         File.WriteAllText(dir & "tools\hello.bat", "@echo off" & vbCrLf & "echo Hello from PCL+ plugin bundle!" & vbCrLf & "pause" & vbCrLf, Encoding.Default)
-        File.WriteAllText(dir & "tools\readme.txt", "这里是插件附带包（tools 文件夹）。可以放需要部署的工具软件、脚本或源码；在 Custom.xaml 里用 run|tools/xxx.bat 或 open|tools 调用。", utf8)
+        File.WriteAllText(dir & "tools\readme.txt", "这里是插件附带包（tools 文件夹）。可以放需要部署的工具软件、脚本或源码；在 Custom.xaml 里用 run|tools/xxx.bat、tool|tools/xxx.exe|... 或 open|tools 调用。", utf8)
+        Try
+            File.WriteAllBytes(dir & "tools\PluginToolDemo.exe", Convert.FromBase64String(TemplateToolDemoBase64))
+        Catch ex As Exception
+            Logger.Warn(ex, "生成模板演示工具失败")
+        End Try
 
         'bundle.zip 示例（解压指令演示）
         Try
@@ -852,6 +857,16 @@ Friend Module ModPluginManager
 
   <TextBlock Text=""五、Clash 网络管家指令（可选）"" FontSize=""14"" FontWeight=""Bold"" Margin=""0,12,0,4""/>
   <TextBlock Text=""内置的 Clash 网络管家插件就是用同一套 Tag 指令搭出来的：Tag=&quot;clash|vpn&quot;，以及 clash|refresh_subs、clash|apply_sub、clash|add_sub、clash|del_sub、clash|refresh_nodes、clash|select_node、clash|test_delay；配合 Name=&quot;Info&quot;、&quot;SubList&quot;、&quot;SubUrl&quot;、&quot;SubName&quot;、&quot;GroupList&quot;、&quot;NodeList&quot;、&quot;DelaySummary&quot;、&quot;DelayList&quot; 这些控件使用。"" FontSize=""12"" Opacity=""0.65"" TextWrapping=""Wrap""/>
+<TextBlock Text=""六、调用插件附带工具（tool 指令）"" FontSize=""14"" FontWeight=""Bold"" Margin=""0,12,0,4""/>
+  <TextBlock Text=""页面上的 TextBox / ComboBox / CheckBox / TextBlock 用 Name 命名后，可在 tool 指令里用 {控件名} 把它的值传成命令行参数；工具往标准输出打印 STATUS|文本、APPEND|文本、ITEM|显示文字|值、SELECT|值、HINT|green或red|文本，就能回写状态文字、下拉框选项、选中项和左下角提示。"" FontSize=""12"" Opacity=""0.65"" TextWrapping=""Wrap"" Margin=""0,0,0,6""/>
+  <TextBox Name=""ToolInput"" Text=""你好，PCL+"" Margin=""0,2,0,4""/>
+  <ComboBox Name=""ToolMode"" Width=""180"" HorizontalAlignment=""Left"" Margin=""0,2,0,4"">
+    <ComboBoxItem Content=""模式 A"" Tag=""A"" IsSelected=""True""/>
+    <ComboBoxItem Content=""模式 B"" Tag=""B""/>
+  </ComboBox>
+  <Button Content=""运行 tools\PluginToolDemo.exe"" Tag=""tool|tools/PluginToolDemo.exe|run &quot;{ToolInput}&quot; &quot;{ToolMode}&quot;|ToolStatus|ToolResult"" Padding=""12,4"" Margin=""0,4,0,4"" MinHeight=""28"" HorizontalAlignment=""Left""/>
+  <ComboBox Name=""ToolResult"" Width=""280"" HorizontalAlignment=""Left"" Margin=""0,4,0,2""/>
+  <TextBlock Name=""ToolStatus"" Text=""尚未运行示例工具"" FontSize=""12"" TextWrapping=""Wrap"" Opacity=""0.8""/>
 </StackPanel>"
 
     Private Function TemplateReadmeText() As String
@@ -905,6 +920,11 @@ Friend Module ModPluginManager
             "  clash|select_node      切换到所选节点",
             "  clash|test_delay       并发测试所有节点延迟（结果写入 Name=""DelaySummary""、""DelayList"" 的文本块）",
             "  clash 指令配合的控件 Name：Info（状态说明 TextBlock）、SubList、SubUrl、SubName、GroupList、NodeList、DelaySummary、DelayList。",
+            "  tool|工具相对路径|参数模板|状态文本控件名|下拉框控件名（可省略）",
+            "      运行插件目录里的 exe 工具，参数模板里用 {控件名} 读取页面控件（TextBox / ComboBox / CheckBox / TextBlock）的值；",
+            "      工具的标准输出（UTF-8）支持：STATUS|文本（设置状态文本）、APPEND|文本（追加状态文本）、",
+            "      ITEM|显示文字|值（向下拉框添加一项）、SELECT|值（选中下拉框对应值）、HINT|green或red|文本（左下角提示）。",
+            "      示例：Tag=""tool|tools/PluginToolDemo.exe|run '{ToolInput}' '{ToolMode}'|ToolStatus|ToolResult""（参数里的引号也可以写成 &quot;）。",
             "",
             "四、打包：把 set.json、Custom.xaml、icon.png 以及附带包（tools 等）一起压缩成 .zip 即可；",
             "  也可以把整个文件夹压缩（多套一层文件夹也能识别）。",
