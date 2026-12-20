@@ -1,0 +1,80 @@
+<local:MyPageRight x:Class="PageOtherTest"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+    xmlns:local="clr-namespace:PCL"
+    xmlns:sys="clr-namespace:System;assembly=mscorlib"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel Name="PanMain" Margin="25,25,25,10">
+
+            <local:MyCard Title="多线程下载" Margin="0,0,0,15" x:Name="CardMulti">
+                <StackPanel Margin="25,40,25,15">
+                    <TextBlock Text="输入任意直链地址，用多线程（Range 分块并发）下载到本地；服务器不支持断点续传时自动退化为单线程。" FontSize="12.5" Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="70" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="下载地址" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TxtDlUrl" Grid.Column="1" Grid.ColumnSpan="2" Height="30" HintText="https://example.com/file.zip" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Row="1" Text="保存到" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TxtDlPath" Grid.Row="1" Grid.Column="1" Height="30" VerticalContentAlignment="Center" Margin="0,0,8,0" />
+                        <local:MyButton x:Name="BtnDlPath" Grid.Row="1" Grid.Column="2" Text="浏览…" Width="72" Height="30" Click="BtnDlPath_Click" />
+                        <TextBlock Grid.Row="2" Text="线程数" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TxtDlThreads" Grid.Row="2" Grid.Column="1" Height="30" Text="8" Width="64" HorizontalAlignment="Left" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="1 ~ 16，默认 8" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <local:MyButton x:Name="BtnDlStart" Text="开始下载" Width="110" Height="32" Click="BtnDlStart_Click" />
+                        <local:MyButton x:Name="BtnDlCancel" Text="取消" Width="80" Height="32" Margin="8,0,0,0" IsEnabled="False" Click="BtnDlCancel_Click" />
+                        <local:MyButton x:Name="BtnDlOpen" Text="打开保存目录" Width="120" Height="32" Margin="8,0,0,0" Click="BtnDlOpen_Click" />
+                    </StackPanel>
+                    <ProgressBar x:Name="BarDl" Height="6" Minimum="0" Maximum="1" Value="0" Margin="0,12,0,0" />
+                    <TextBlock x:Name="TxtDlStatus" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Margin="0,6,0,0" Text="等待开始。" />
+                </StackPanel>
+            </local:MyCard>
+
+            <local:MyCard Title="JM 漫画下载器（多线程）" Margin="0,0,0,15" x:Name="CardJm">
+                <StackPanel Margin="25,40,25,15">
+                    <TextBlock Text="借鉴 lumasy123/JM-Downloader（jmcomic）的解析方式：输入 JM 号（如 350234），自动解析章节与图片列表，多线程下载并还原图片切块乱序，按话分文件夹保存为 jpg。" FontSize="12.5" Opacity="0.75" TextWrapping="Wrap" Margin="0,0,0,12" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="70" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="38" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="JM 号" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TxtJmId" Grid.Column="1" Grid.ColumnSpan="2" Height="30" HintText="例如 350234" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Row="1" Text="保存到" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TxtJmPath" Grid.Row="1" Grid.Column="1" Height="30" VerticalContentAlignment="Center" Margin="0,0,8,0" />
+                        <local:MyButton x:Name="BtnJmPath" Grid.Row="1" Grid.Column="2" Text="浏览…" Width="72" Height="30" Click="BtnJmPath_Click" />
+                        <TextBlock Grid.Row="2" Text="线程数" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TxtJmThreads" Grid.Row="2" Grid.Column="1" Height="30" Text="8" Width="64" HorizontalAlignment="Left" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Text="1 ~ 16，默认 8" FontSize="12" Opacity="0.6" VerticalAlignment="Center" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <local:MyButton x:Name="BtnJmStart" Text="开始下载" Width="110" Height="32" Click="BtnJmStart_Click" />
+                        <local:MyButton x:Name="BtnJmCancel" Text="取消" Width="80" Height="32" Margin="8,0,0,0" IsEnabled="False" Click="BtnJmCancel_Click" />
+                        <local:MyButton x:Name="BtnJmOpen" Text="打开保存目录" Width="120" Height="32" Margin="8,0,0,0" Click="BtnJmOpen_Click" />
+                    </StackPanel>
+                    <ProgressBar x:Name="BarJm" Height="6" Minimum="0" Maximum="1" Value="0" Margin="0,12,0,0" />
+                    <TextBlock x:Name="TxtJmStatus" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Margin="0,6,0,0" Text="等待开始。" />
+                </StackPanel>
+            </local:MyCard>
+
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>

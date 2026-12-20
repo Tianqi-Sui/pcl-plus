@@ -1,0 +1,32 @@
+<local:MyPageRight x:Class="PagePluginHost"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
+    xmlns:local="clr-namespace:PCL"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel Name="PanMain" Margin="25,25,25,10">
+            <local:MyCard x:Name="CardHost" Title="插件" Margin="0,0,0,15">
+                <StackPanel Margin="25,40,25,15">
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="40" Height="40" CornerRadius="6" Background="#16000000" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Image x:Name="ImgPluginIcon" Width="30" Height="30" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtPluginName" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="TxtPluginDesc" FontSize="12" Opacity="0.65" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="1" Background="#22000000" Margin="0,0,0,12" />
+                    <TextBlock x:Name="TxtPluginError" Visibility="Collapsed" Foreground="#C62828" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <StackPanel x:Name="PanPluginContent" />
+                </StackPanel>
+            </local:MyCard>
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>
