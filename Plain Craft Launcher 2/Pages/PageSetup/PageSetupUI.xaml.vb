@@ -3,6 +3,13 @@ Imports System.Windows.Media.Imaging
 
 Public Class PageSetupUI
 
+    Private Sub BtnCustomizationExport_Click(sender As Object, e As EventArgs) Handles BtnCustomizationExport.Click
+        SetupTransfer.ExportCustomization()
+    End Sub
+    Private Sub BtnCustomizationImport_Click(sender As Object, e As EventArgs) Handles BtnCustomizationImport.Click
+        SetupTransfer.ImportCustomization()
+    End Sub
+
     Private Sub PageSetupUI_Loaded(sender As Object, e As RoutedEventArgs) Handles Me.Loaded
         '重复加载部分
         PanBack.ScrollToHome()

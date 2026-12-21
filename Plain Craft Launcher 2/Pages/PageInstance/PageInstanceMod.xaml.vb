@@ -1,6 +1,215 @@
 Public Class PageInstanceMod
     Implements IRefreshable
 
+#Region "资源管理分类"
+
+    Public Enum ResourceCategory As Integer
+        Mods = 0
+        ResourcePack = 1
+        ShaderPack = 2
+        DataPack = 3
+        CrashLog = 4
+    End Enum
+
+    Public Property Category As ResourceCategory = ResourceCategory.Mods
+    Private WorldPaths As New List(Of String)
+
+    Public Shared Function GetCategoryDisplayName(Category As ResourceCategory) As String
+        Select Case Category
+            Case ResourceCategory.ResourcePack
+                Return "材质包"
+            Case ResourceCategory.ShaderPack
+                Return "光影"
+            Case ResourceCategory.DataPack
+                Return "数据包"
+            Case ResourceCategory.CrashLog
+                Return "崩溃日志"
+            Case Else
+                Return "Mod"
+        End Select
+    End Function
+
+    Public Shared Function DetectCategory(Folder As String) As ResourceCategory
+        If String.IsNullOrEmpty(Folder) Then Return ResourceCategory.Mods
+        Dim Clean As String = Folder.Replace("/", "\").TrimEnd("\"c)
+        Dim Leaf As String = PathUtils.GetLastPart(Clean).ToLowerInvariant()
+        Select Case Leaf
+            Case "resourcepacks", "texturepacks"
+                Return ResourceCategory.ResourcePack
+            Case "shaderpacks"
+                Return ResourceCategory.ShaderPack
+            Case "datapacks"
+                Return ResourceCategory.DataPack
+            Case "crash-reports"
+                Return ResourceCategory.CrashLog
+            Case Else
+                Return ResourceCategory.Mods
+        End Select
+    End Function
+
+    Public Function GetCategoryFolder() As String
+        Dim Instance = PageInstanceLeft.Instance
+        If Instance Is Nothing Then Return ""
+        Dim Root As String = PathUtils.AddSlashSuffix(Instance.PathIndie)
+        Select Case Category
+            Case ResourceCategory.ResourcePack
+                Return Root & "resourcepacks\"
+            Case ResourceCategory.ShaderPack
+                Return Root & "shaderpacks\"
+            Case ResourceCategory.DataPack
+                Dim WorldPath As String = GetSelectedWorldPath()
+                If String.IsNullOrEmpty(WorldPath) Then Return Path.Combine(PathTemp, "PCLNoWorld", "datapacks") & "\"
+                Return WorldPath.TrimEnd("\"c) & "\datapacks\"
+            Case ResourceCategory.CrashLog
+                Return Root & "crash-reports\"
+            Case Else
+                Return Root & "mods\"
+        End Select
+    End Function
+
+    Private Function GetSelectedWorldPath() As String
+        Dim Item = TryCast(ComboDataPackWorld.SelectedItem, MyComboBoxItem)
+        If Item Is Nothing OrElse Item.Tag Is Nothing Then Return ""
+        Return Item.Tag.ToString
+    End Function
+
+    Private Sub RefreshWorldsList()
+        AniControlEnabled += 1
+        Try
+            Dim PrevPath As String = GetSelectedWorldPath()
+            ComboDataPackWorld.Items.Clear()
+            WorldPaths.Clear()
+            Dim Instance = PageInstanceLeft.Instance
+            If Instance IsNot Nothing Then
+                Dim SavesDir As String = PathUtils.AddSlashSuffix(Instance.PathIndie) & "saves\"
+                If Directory.Exists(SavesDir) Then
+                    For Each WorldDir In Directory.GetDirectories(SavesDir).OrderByDescending(Function(d) Directory.GetLastWriteTime(d))
+                        Dim Item As New MyComboBoxItem With {.Content = Path.GetFileName(WorldDir), .Tag = WorldDir}
+                        ComboDataPackWorld.Items.Add(Item)
+                        WorldPaths.Add(WorldDir)
+                    Next
+                End If
+            End If
+            Dim TargetIndex As Integer = 0
+            If Not String.IsNullOrEmpty(PrevPath) Then
+                For i = 0 To ComboDataPackWorld.Items.Count - 1
+                    Dim Item = TryCast(ComboDataPackWorld.Items(i), MyComboBoxItem)
+                    If Item IsNot Nothing AndAlso String.Equals(Item.Tag?.ToString, PrevPath, StringComparison.OrdinalIgnoreCase) Then
+                        TargetIndex = i
+                        Exit For
+                    End If
+                Next
+            End If
+            If ComboDataPackWorld.Items.Count > 0 Then ComboDataPackWorld.SelectedIndex = TargetIndex
+        Catch ex As Exception
+            Logger.Warn(ex, "读取存档列表失败")
+        Finally
+            AniControlEnabled -= 1
+        End Try
+    End Sub
+
+    Private Sub RefreshCategoryAvailability()
+        Try
+            Dim Modable As Boolean = PageInstanceLeft.Instance IsNot Nothing AndAlso PageInstanceLeft.Instance.Modable
+            BtnCategoryMod.Visibility = If(Modable, Visibility.Visible, Visibility.Collapsed)
+            If Not Modable AndAlso Category = ResourceCategory.Mods Then
+                AniControlEnabled += 1
+                Category = ResourceCategory.ResourcePack
+                BtnCategoryResourcePack.Checked = True
+                AniControlEnabled -= 1
+            End If
+            PanDataPackWorld.Visibility = If(Category = ResourceCategory.DataPack, Visibility.Visible, Visibility.Collapsed)
+        Catch ex As Exception
+            Logger.Warn(ex, "刷新资源分类可用状态失败")
+        End Try
+    End Sub
+
+    Private Sub UpdateCategoryTexts()
+        If SearchBox Is Nothing Then Return
+        Dim HasWorld As Boolean = Not String.IsNullOrEmpty(GetSelectedWorldPath())
+        Select Case Category
+            Case ResourceCategory.Mods
+                SearchBox.HintText = "搜索 Mod 名称 / 描述 / 标签"
+                BtnManageDownload.Text = "下载新 Mod"
+                BtnManageInstall.Text = "从文件安装"
+                BtnManageInstall.Visibility = Visibility.Visible
+                BtnManageDownload.Visibility = Visibility.Visible
+                LabEmptyTitle.Text = "尚未安装 Mod"
+                LabEmptyDesc.Text = "你可以下载新的 Mod，或者从已经下载好的文件安装 Mod。" & vbCrLf & "如果你已经安装了 Mod，可能是版本隔离设置有误，请在设置中调整版本隔离选项。"
+                BtnHintDownload.Text = "下载 Mod"
+                BtnHintInstall.Text = "从文件安装 Mod"
+                BtnHintOpen.Text = "打开 Mod 文件夹"
+                BtnHintDownload.Visibility = Visibility.Visible
+                BtnHintInstall.Visibility = Visibility.Visible
+                BtnHintOpen.Visibility = Visibility.Visible
+            Case ResourceCategory.ResourcePack
+                SearchBox.HintText = "搜索材质包名称"
+                BtnManageDownload.Text = "下载材质包"
+                BtnManageInstall.Text = "从文件安装"
+                BtnManageInstall.Visibility = Visibility.Visible
+                BtnManageDownload.Visibility = Visibility.Visible
+                LabEmptyTitle.Text = "尚未安装材质包"
+                LabEmptyDesc.Text = "你可以下载新的材质包，或者从本地安装 .zip 格式的材质包。" & vbCrLf & "材质包文件位于 resourcepacks 文件夹中。"
+                BtnHintDownload.Text = "下载材质包"
+                BtnHintInstall.Text = "从文件安装材质包"
+                BtnHintOpen.Text = "打开材质包文件夹"
+                BtnHintDownload.Visibility = Visibility.Visible
+                BtnHintInstall.Visibility = Visibility.Visible
+                BtnHintOpen.Visibility = Visibility.Visible
+            Case ResourceCategory.ShaderPack
+                SearchBox.HintText = "搜索光影名称"
+                BtnManageDownload.Text = "下载光影"
+                BtnManageInstall.Text = "从文件安装"
+                BtnManageInstall.Visibility = Visibility.Visible
+                BtnManageDownload.Visibility = Visibility.Visible
+                LabEmptyTitle.Text = "尚未安装光影"
+                LabEmptyDesc.Text = "你可以下载新的光影包，或者从本地安装 .zip 格式的光影包。" & vbCrLf & "光影包文件位于 shaderpacks 文件夹中。"
+                BtnHintDownload.Text = "下载光影"
+                BtnHintInstall.Text = "从文件安装光影"
+                BtnHintOpen.Text = "打开光影文件夹"
+                BtnHintDownload.Visibility = Visibility.Visible
+                BtnHintInstall.Visibility = Visibility.Visible
+                BtnHintOpen.Visibility = Visibility.Visible
+            Case ResourceCategory.DataPack
+                SearchBox.HintText = "搜索数据包名称"
+                BtnManageDownload.Text = "下载数据包"
+                BtnManageInstall.Text = "从文件安装"
+                BtnManageDownload.Visibility = If(HasWorld, Visibility.Visible, Visibility.Collapsed)
+                BtnManageInstall.Visibility = If(HasWorld, Visibility.Visible, Visibility.Collapsed)
+                If HasWorld Then
+                    LabEmptyTitle.Text = "该存档尚未安装数据包"
+                    LabEmptyDesc.Text = "你可以下载新的数据包，或者从本地安装 .zip 格式的数据包到当前存档。" & vbCrLf & "数据包文件位于该存档的 datapacks 文件夹中。"
+                    BtnHintDownload.Text = "下载数据包"
+                    BtnHintInstall.Text = "从文件安装数据包"
+                    BtnHintDownload.Visibility = Visibility.Visible
+                    BtnHintInstall.Visibility = Visibility.Visible
+                Else
+                    LabEmptyTitle.Text = "未找到存档"
+                    LabEmptyDesc.Text = "当前版本没有可供管理数据包的存档。" & vbCrLf & "请先在游戏中创建存档，或打开存档文件夹导入存档。"
+                    BtnHintDownload.Visibility = Visibility.Collapsed
+                    BtnHintInstall.Visibility = Visibility.Collapsed
+                End If
+                BtnHintOpen.Text = If(HasWorld, "打开数据包文件夹", "打开存档文件夹")
+                BtnHintOpen.Visibility = Visibility.Visible
+            Case ResourceCategory.CrashLog
+                SearchBox.HintText = "搜索崩溃日志文件名"
+                BtnManageDownload.Text = "下载"
+                BtnManageInstall.Text = "从文件安装"
+                BtnManageInstall.Visibility = Visibility.Collapsed
+                BtnManageDownload.Visibility = Visibility.Collapsed
+                LabEmptyTitle.Text = "尚未发现崩溃日志"
+                LabEmptyDesc.Text = "游戏发生崩溃后，崩溃报告会生成在 crash-reports 文件夹中。" & vbCrLf & "你可以打开文件夹查看、整理或删除旧的崩溃日志。"
+                BtnHintDownload.Visibility = Visibility.Collapsed
+                BtnHintInstall.Visibility = Visibility.Collapsed
+                BtnHintOpen.Text = "打开崩溃日志文件夹"
+            Case Else
+        End Select
+        BtnManageOpen.Text = If(Category = ResourceCategory.DataPack AndAlso Not HasWorld, "打开存档文件夹", "打开文件夹")
+        PanDataPackWorld.Visibility = If(Category = ResourceCategory.DataPack, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+#End Region
+
 #Region "初始化"
 
     Private IsLoad As Boolean = False
@@ -9,6 +218,7 @@ Public Class PageInstanceMod
         If FrmMain.PageLast.Page <> FormMain.PageType.ResourceDetail Then PanBack.ScrollToHome()
         AniControlEnabled += 1
         SelectedMods.Clear()
+        RefreshCategoryAvailability()
         ReloadModList()
         ChangeAllSelected(False)
         AniControlEnabled -= 1
@@ -25,11 +235,15 @@ Public Class PageInstanceMod
 
     End Sub
     ''' <summary>
-    ''' 刷新 Mod 列表。
+    ''' 刷新资源列表。
     ''' </summary>
     Public Sub ReloadModList(Optional ForceReload As Boolean = False)
+        RefreshCategoryAvailability()
+        If Category = ResourceCategory.DataPack Then RefreshWorldsList()
+        UpdateCategoryTexts()
+        Load.Text = "正在加载" & GetCategoryDisplayName(Category) & "列表"
         If Not LoaderRun(If(ForceReload, LoaderFolderRunType.ForceRun, LoaderFolderRunType.RunOnUpdated)) Then Return
-        Logger.Info("已刷新 Mod 列表")
+        Logger.Info("已刷新" & GetCategoryDisplayName(Category) & "列表")
         Filter = FilterType.All
         PanBack.ScrollToHome()
         SearchBox.Text = ""
@@ -59,8 +273,32 @@ Public Class PageInstanceMod
         If LocalResourceLoader.State = LoadState.Failed Then LoaderRun(LoaderFolderRunType.ForceRun)
     End Sub
     Public Function LoaderRun(Type As LoaderFolderRunType) As Boolean
-        Return LoaderFolderRun(LocalResourceLoader, PageInstanceLeft.Instance.PathIndie & "mods\", Type)
+        Dim Folder As String = GetCategoryFolder()
+        Return LoaderFolderRun(LocalResourceLoader, Folder, Type)
     End Function
+
+    Private Sub Category_Check(sender As MyRadioButton, raiseByMouse As Boolean) Handles BtnCategoryMod.Check, BtnCategoryResourcePack.Check, BtnCategoryShader.Check, BtnCategoryDataPack.Check, BtnCategoryCrashLog.Check
+        If AniControlEnabled <> 0 Then Return
+        SetCategory(CType(Val(sender.Tag.ToString), ResourceCategory))
+    End Sub
+    Public Sub SetCategory(NewCategory As ResourceCategory)
+        If NewCategory = Category Then Return
+        If NewCategory = ResourceCategory.Mods AndAlso (PageInstanceLeft.Instance Is Nothing OrElse Not PageInstanceLeft.Instance.Modable) Then Return
+        Category = NewCategory
+        If AniControlEnabled = 0 Then
+            SelectedMods.Clear()
+            ChangeAllSelected(False)
+        End If
+        ReloadModList(False)
+    End Sub
+
+    Private Sub ComboDataPackWorld_SelectionChanged(sender As Object, e As SelectionChangedEventArgs) Handles ComboDataPackWorld.SelectionChanged
+        If AniControlEnabled <> 0 Then Return
+        If Category <> ResourceCategory.DataPack Then Return
+        SelectedMods.Clear()
+        ChangeAllSelected(False)
+        ReloadModList(False)
+    End Sub
 
 #End Region
 
@@ -75,18 +313,25 @@ Public Class PageInstanceMod
     ''' </summary>
     Private Sub LoadUIFromLoaderOutput()
         Try
+            UpdateCategoryTexts()
             '判断应该显示哪一个页面
-            If LocalResourceLoader.Output.Any() Then
+            Dim Output = LocalResourceLoader.Output
+            If Output IsNot Nothing AndAlso Output.Any() Then
                 PanBack.Visibility = Visibility.Visible
+                PanListBack.Visibility = Visibility.Visible
                 PanEmpty.Visibility = Visibility.Collapsed
             Else
+                ModItems.Clear()
+                PanList.Children.Clear()
+                PanBack.Visibility = Visibility.Visible
+                PanListBack.Visibility = Visibility.Collapsed
                 PanEmpty.Visibility = Visibility.Visible
-                PanBack.Visibility = Visibility.Collapsed
+                RefreshBars()
                 Return
             End If
             '修改缓存
             ModItems.Clear()
-            For Each ModEntity As LocalResourceFile In LocalResourceLoader.Output
+            For Each ModEntity As LocalResourceFile In Output
                 ModItems(ModEntity.EnabledName) = McModListItem(ModEntity)
             Next
             '显示结果
@@ -94,7 +339,7 @@ Public Class PageInstanceMod
             SearchBox.Text = "" '这会触发结果刷新，所以需要在 ModItems 更新之后，详见 #3124 的视频
             RefreshUI()
         Catch ex As Exception
-            Logger.Error(ex, "加载 Mod 列表 UI 失败")
+            Logger.Error(ex, "加载资源列表 UI 失败")
         End Try
     End Sub
     Private Function McModListItem(Entry As LocalResourceFile) As MyLocalModItem
@@ -120,10 +365,14 @@ Public Class PageInstanceMod
         Dim BtnDelete As New MyIconButton With {.LogoScale = 1, .Logo = Logo.IconButtonDelete, .Tag = sender}
         BtnDelete.ToolTip = "删除"
         AddHandler BtnDelete.Click, AddressOf Delete_Click
-        Dim BtnED As New MyIconButton With {.LogoScale = 1, .Logo = If(sender.Entry.IsEnabled, Logo.IconButtonStop, Logo.IconButtonCheck), .Tag = sender}
-        BtnED.ToolTip = If(sender.Entry.IsEnabled, "禁用", "启用")
-        AddHandler BtnED.Click, AddressOf ED_Click
-        sender.Buttons = {BtnCont, BtnOpen, BtnED, BtnDelete}
+        If Category <> ResourceCategory.CrashLog Then
+            Dim BtnED As New MyIconButton With {.LogoScale = 1, .Logo = If(sender.Entry.IsEnabled, Logo.IconButtonStop, Logo.IconButtonCheck), .Tag = sender}
+            BtnED.ToolTip = If(sender.Entry.IsEnabled, "禁用", "启用")
+            AddHandler BtnED.Click, AddressOf ED_Click
+            sender.Buttons = {BtnCont, BtnOpen, BtnED, BtnDelete}
+        Else
+            sender.Buttons = {BtnCont, BtnOpen, BtnDelete}
+        End If
     End Sub
 
     ''' <summary>
@@ -166,18 +415,21 @@ Public Class PageInstanceMod
         Dim UpdateCount As Integer = 0
         For Each ModItem In If(IsSearching, SearchResult, If(LocalResourceLoader.Output, New List(Of LocalResourceFile)))
             AnyCount += 1
-            If ModItem.HasUpdate Then UpdateCount += 1
+            If Category = ResourceCategory.Mods AndAlso ModItem.HasUpdate Then UpdateCount += 1
             If ModItem.IsEnabled Then EnabledCount += 1
         Next
         Dim DisabledCount As Integer = AnyCount - EnabledCount
         '显示
         BtnFilterAll.Text = If(IsSearching, "搜索结果", "全部") & $" ({AnyCount})"
         BtnFilterCanUpdate.Text = $"可更新 ({UpdateCount})"
-        BtnFilterCanUpdate.Visibility = If(Filter = FilterType.CanUpdate OrElse UpdateCount > 0, Visibility.Visible, Visibility.Collapsed)
+        BtnFilterCanUpdate.Visibility = If(Category = ResourceCategory.Mods AndAlso (Filter = FilterType.CanUpdate OrElse UpdateCount > 0), Visibility.Visible, Visibility.Collapsed)
         BtnFilterEnabled.Text = $"启用 ({EnabledCount})"
-        BtnFilterEnabled.Visibility = If(Filter = FilterType.Enabled OrElse (EnabledCount > 0 AndAlso EnabledCount < AnyCount), Visibility.Visible, Visibility.Collapsed)
+        BtnFilterEnabled.Visibility = If(Category <> ResourceCategory.CrashLog AndAlso (Filter = FilterType.Enabled OrElse (EnabledCount > 0 AndAlso EnabledCount < AnyCount)), Visibility.Visible, Visibility.Collapsed)
         BtnFilterDisabled.Text = $"禁用 ({DisabledCount})"
-        BtnFilterDisabled.Visibility = If(Filter = FilterType.Disabled OrElse DisabledCount > 0, Visibility.Visible, Visibility.Collapsed)
+        BtnFilterDisabled.Visibility = If(Category <> ResourceCategory.CrashLog AndAlso (Filter = FilterType.Disabled OrElse DisabledCount > 0), Visibility.Visible, Visibility.Collapsed)
+        BtnSelectUpdate.Visibility = If(Category = ResourceCategory.Mods, Visibility.Visible, Visibility.Collapsed)
+        BtnSelectEnable.Visibility = If(Category <> ResourceCategory.CrashLog, Visibility.Visible, Visibility.Collapsed)
+        BtnSelectDisable.Visibility = If(Category <> ResourceCategory.CrashLog, Visibility.Visible, Visibility.Collapsed)
 
         '-----------------
         ' 底部栏
@@ -253,14 +505,20 @@ Public Class PageInstanceMod
 #Region "管理"
 
     ''' <summary>
-    ''' 打开 Mods 文件夹。
+    ''' 打开当前资源分类对应的文件夹。
     ''' </summary>
     Private Sub BtnManageOpen_Click(sender As Object, e As EventArgs) Handles BtnManageOpen.Click, BtnHintOpen.Click
         Try
-            DirectoryUtils.Create(PageInstanceLeft.Instance.PathIndie & "mods\")
-            OpenExplorer(PageInstanceLeft.Instance.PathIndie & "mods\")
+            Dim Folder As String
+            If Category = ResourceCategory.DataPack AndAlso String.IsNullOrEmpty(GetSelectedWorldPath()) Then
+                Folder = PathUtils.AddSlashSuffix(PageInstanceLeft.Instance.PathIndie) & "saves\"
+            Else
+                Folder = GetCategoryFolder()
+            End If
+            DirectoryUtils.Create(Folder)
+            OpenExplorer(Folder)
         Catch ex As Exception
-            Logger.Error(ex, "打开 Mods 文件夹失败", LogBehavior.Alert)
+            Logger.Error(ex, "打开资源文件夹失败", LogBehavior.Alert)
         End Try
     End Sub
 
@@ -272,12 +530,55 @@ Public Class PageInstanceMod
     End Sub
 
     ''' <summary>
-    ''' 安装 Mod。
+    ''' 从文件安装当前分类的资源。
     ''' </summary>
     Private Sub BtnManageInstall_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnManageInstall.Click, BtnHintInstall.Click
-        Dim FileList = Dialogs.SelectFile("选择要安装的 Mod", True, filter:={({"jar", "litemod", "disabled", "old"}, "Mod 文件")})
-        If Not FileList.Any Then Return
-        InstallMods(FileList)
+        If Category = ResourceCategory.CrashLog Then Return
+        If Category = ResourceCategory.DataPack AndAlso String.IsNullOrEmpty(GetSelectedWorldPath()) Then
+            Hint("请先选择一个存档！", HintType.Red)
+            Return
+        End If
+        Dim FileList As List(Of String) = Nothing
+        Select Case Category
+            Case ResourceCategory.Mods
+                FileList = Dialogs.SelectFile("选择要安装的 Mod", True, filter:={({"jar", "litemod", "disabled", "old"}, "Mod 文件")})
+            Case ResourceCategory.ResourcePack
+                FileList = Dialogs.SelectFile("选择要安装的材质包", True, filter:={({"zip", "disabled", "old"}, "材质包文件")})
+            Case ResourceCategory.ShaderPack
+                FileList = Dialogs.SelectFile("选择要安装的光影", True, filter:={({"zip", "disabled", "old"}, "光影文件")})
+            Case ResourceCategory.DataPack
+                FileList = Dialogs.SelectFile("选择要安装的数据包", True, filter:={({"zip", "disabled", "old"}, "数据包文件")})
+        End Select
+        If FileList Is Nothing OrElse Not FileList.Any Then Return
+        If Category = ResourceCategory.Mods Then
+            InstallMods(FileList)
+        Else
+            InstallCategoryFiles(FileList)
+        End If
+    End Sub
+
+    Private Sub InstallCategoryFiles(FilePathList As IEnumerable(Of String))
+        Try
+            Dim Folder As String = GetCategoryFolder()
+            DirectoryUtils.Create(Folder)
+            For Each SourceFile In FilePathList
+                Dim NewName As String = New LocalResourceFile(SourceFile).EnabledName
+                If Not NewName.Contains(".") Then NewName += ".zip"
+                Dim TargetPath As String = Folder & NewName
+                If PathUtils.IsSame(SourceFile, TargetPath) Then Continue For
+                FileUtils.Delete(TargetPath, True)
+                FileUtils.Copy(SourceFile, TargetPath)
+            Next
+            If FilePathList.IsSingle Then
+                Hint($"已安装 {New LocalResourceFile(FilePathList.First).EnabledName}！", HintType.Green)
+            Else
+                Hint($"已安装 {FilePathList.Count} 个{GetCategoryDisplayName(Category)}！", HintType.Green)
+            End If
+            ReloadModList(True)
+        Catch ex As Exception
+            Logger.Error(ex, $"安装{GetCategoryDisplayName(Category)}失败", LogBehavior.Alert)
+            Hint($"安装{GetCategoryDisplayName(Category)}失败：" & ex.Message, HintType.Red)
+        End Try
     End Sub
     ''' <summary>
     ''' 尝试安装 Mod。
@@ -331,13 +632,24 @@ Install:
     End Function
 
     ''' <summary>
-    ''' 下载 Mod。
+    ''' 下载当前分类的资源。
     ''' </summary>
     Private Sub BtnManageDownload_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnManageDownload.Click, BtnHintDownload.Click
+        If Category = ResourceCategory.CrashLog Then Return
+        If Category = ResourceCategory.DataPack AndAlso String.IsNullOrEmpty(GetSelectedWorldPath()) Then Return
         '预设置当前版本和搜索框内容
         PageResource.TargetInstance = PageInstanceLeft.Instance
-        PageResource.TargetName = SearchBox.Text
-        FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadMod)
+        PageResource.TargetName = If(String.IsNullOrWhiteSpace(SearchBox.Text), Nothing, SearchBox.Text)
+        Select Case Category
+            Case ResourceCategory.Mods
+                FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadMod)
+            Case ResourceCategory.ResourcePack
+                FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadResourcePack)
+            Case ResourceCategory.ShaderPack
+                FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadShader)
+            Case ResourceCategory.DataPack
+                FrmMain.PageChange(FormMain.PageType.Download, FormMain.PageSubType.DownloadDataPack)
+        End Select
     End Sub
 
 #End Region
@@ -451,6 +763,7 @@ Install:
 
     '启用 / 禁用
     Private Sub BtnSelectED_Click(sender As MyIconTextButton, e As RouteEventArgs) Handles BtnSelectEnable.Click, BtnSelectDisable.Click
+        If Category = ResourceCategory.CrashLog Then Return
         EDMods(LocalResourceLoader.Output.Where(Function(m) SelectedMods.Contains(m.EnabledName)),
                Not sender.Equals(BtnSelectDisable))
         ChangeAllSelected(False)
@@ -475,7 +788,7 @@ Install:
                     If FileUtils.Exists(ModEntity.File.FullName) Then
                         '同时存在两个名称的 Mod
                         If CryptographyUtils.ComputeFileHash(ModEntity.File.FullName) <> CryptographyUtils.ComputeFileHash(NewPath) Then
-                            MyMsgBox($"目前同时存在启用和禁用的两个 Mod 文件：{vbCrLf} - {PathUtils.GetLastPart(NewPath)}{vbCrLf} - {ModEntity.File.Name}{vbCrLf}{vbCrLf}注意，这两个文件的内容并不相同。{vbCrLf}在手动删除或重命名其中一个文件后，才能继续操作。", "存在文件冲突")
+                            MyMsgBox($"目前同时存在启用和禁用的两个资源文件：{vbCrLf} - {PathUtils.GetLastPart(NewPath)}{vbCrLf} - {ModEntity.File.Name}{vbCrLf}{vbCrLf}注意，这两个文件的内容并不相同。{vbCrLf}在手动删除或重命名其中一个文件后，才能继续操作。", "存在文件冲突")
                             Continue For
                         End If
                     Else
@@ -518,7 +831,7 @@ Install:
         If IsSuccessful Then
             RefreshBars()
         Else
-            Hint("由于文件被占用，Mod 的状态切换失败，请尝试关闭正在运行的游戏后再试！", HintType.Red)
+            Hint("由于文件被占用，资源的状态切换失败，请尝试关闭正在运行的游戏后再试！", HintType.Red)
             ReloadModList(True)
         End If
         LoaderRun(LoaderFolderRunType.UpdateOnly)
@@ -738,42 +1051,60 @@ Install:
         Try
 
             Dim ModEntry As LocalResourceFile = CType(If(TypeOf sender Is MyIconButton, sender.Tag, sender), MyLocalModItem).Entry
-            '加载失败信息
-            If ModEntry.Project IsNot Nothing Then
+            'Mod 分类加载了联网信息时可直接跳转到资源详情页
+            If Category = ResourceCategory.Mods AndAlso ModEntry.Project IsNot Nothing Then
                 '跳转到 Mod 下载页面
                 FrmMain.PageChange(New FormMain.PageStackData With {.Page = FormMain.PageType.ResourceDetail,
                     .Additional = {ModEntry.Project, New List(Of String), PageInstanceLeft.Instance.Version.VanillaName, PageInstanceLeft.Instance.Version.ModLoaders, ResourceTypes.Mod}})
-            Else
-                '获取信息
-                Dim ContentLines As New List(Of String)
-                If ModEntry.Description IsNot Nothing Then ContentLines.Add(ModEntry.Description & vbCrLf)
-                ContentLines.Add("文件：" & ModEntry.File.Name & "（" & StringUtils.FormatByteSize(ModEntry.File.Length) & "）")
-                If ModEntry.Version IsNot Nothing Then ContentLines.Add("版本：" & ModEntry.Version)
-                Dim DebugInfo As New List(Of String)
-                If DebugInfo.Any Then
-                    ContentLines.Add("")
-                    ContentLines.AddRange(DebugInfo)
-                End If
-                '获取用于搜索的 Mod 名称
-                Dim ModOriginalName As String = ModEntry.Display.Replace(" ", "+")
-                Dim ModSearchName As String = ModOriginalName.Substring(0, 1)
-                For i = 1 To ModOriginalName.Count - 1
-                    Dim IsLastLower As Boolean = ModOriginalName(i - 1).ToString.Lower.Equals(ModOriginalName(i - 1).ToString)
-                    Dim IsCurrentLower As Boolean = ModOriginalName(i).ToString.Lower.Equals(ModOriginalName(i).ToString)
-                    If IsLastLower AndAlso Not IsCurrentLower Then
-                        '上一个字母为小写，这一个字母为大写
-                        ModSearchName += "+"
+                Return
+            End If
+            '本地文件详情
+            Dim ContentLines As New List(Of String)
+            If Category <> ResourceCategory.Mods Then ContentLines.Add("类型：" & GetCategoryDisplayName(Category))
+            If ModEntry.Description IsNot Nothing Then ContentLines.Add(ModEntry.Description & vbCrLf)
+            ContentLines.Add("文件：" & ModEntry.File.Name & "（" & StringUtils.FormatByteSize(ModEntry.File.Length) & "）")
+            Try
+                ContentLines.Add("修改时间：" & ModEntry.File.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss"))
+            Catch
+            End Try
+            If Category <> ResourceCategory.CrashLog Then
+                ContentLines.Add("状态：" & If(ModEntry.IsEnabled, "已启用", "已禁用"))
+            End If
+            If ModEntry.Version IsNot Nothing Then ContentLines.Add("版本：" & ModEntry.Version)
+            If Category <> ResourceCategory.Mods Then
+                Dim BtnText As String = If(Category = ResourceCategory.CrashLog, "打开日志", "打开文件位置")
+                If MyMsgBox(ContentLines.Join(vbCrLf), ModEntry.Display, BtnText, "返回") = 1 Then
+                    If Category = ResourceCategory.CrashLog Then
+                        OpenExplorer(ModEntry.File.FullName)
+                    Else
+                        OpenExplorer(ModEntry.File.FullName)
                     End If
-                    ModSearchName += ModOriginalName(i)
-                Next
-                ModSearchName = ModSearchName.Replace("++", "+").Replace("pti+Fine", "ptiFine")
-                '百科搜索链接
-                If MyMsgBox(ContentLines.Join(vbCrLf), ModEntry.Display, "百科搜索", "返回") = 1 Then
-                    OpenWebsite("https://www.mcmod.cn/s?key=" & ModSearchName & "&site=all&filter=0")
                 End If
+                Return
+            End If
+            'Mod 的百科搜索链接
+            Dim DebugInfo As New List(Of String)
+            If DebugInfo.Any Then
+                ContentLines.Add("")
+                ContentLines.AddRange(DebugInfo)
+            End If
+            Dim ModOriginalName As String = ModEntry.Display.Replace(" ", "+")
+            Dim ModSearchName As String = ModOriginalName.Substring(0, 1)
+            For i = 1 To ModOriginalName.Count - 1
+                Dim IsLastLower As Boolean = ModOriginalName(i - 1).ToString.Lower.Equals(ModOriginalName(i - 1).ToString)
+                Dim IsCurrentLower As Boolean = ModOriginalName(i).ToString.Lower.Equals(ModOriginalName(i).ToString)
+                If IsLastLower AndAlso Not IsCurrentLower Then
+                    '上一个字母为小写，这一个字母为大写
+                    ModSearchName += "+"
+                End If
+                ModSearchName += ModOriginalName(i)
+            Next
+            ModSearchName = ModSearchName.Replace("++", "+").Replace("pti+Fine", "ptiFine")
+            If MyMsgBox(ContentLines.Join(vbCrLf), ModEntry.Display, "百科搜索", "返回") = 1 Then
+                OpenWebsite("https://www.mcmod.cn/s?key=" & ModSearchName & "&site=all&filter=0")
             End If
         Catch ex As Exception
-            Logger.Error(ex, "获取 Mod 详情失败")
+            Logger.Error(ex, "获取资源详情失败")
         End Try
     End Sub
     '打开文件所在的位置
@@ -792,6 +1123,7 @@ Install:
     End Sub
     '启用 / 禁用
     Public Sub ED_Click(sender As MyIconButton, e As EventArgs)
+        If Category = ResourceCategory.CrashLog Then Return
         Dim ListItem As MyLocalModItem = sender.Tag
         EDMods({ListItem.Entry}, Not ListItem.Entry.IsEnabled)
     End Sub
@@ -808,9 +1140,15 @@ Install:
     Private SearchResult As List(Of LocalResourceFile)
     Public Sub SearchRun() Handles SearchBox.TextChanged
         If IsSearching Then
+            Dim Output = LocalResourceLoader.Output
+            If Output Is Nothing Then
+                SearchResult = New List(Of LocalResourceFile)
+                RefreshUI()
+                Return
+            End If
             '构造请求
             Dim QueryList As New List(Of SearchEntry(Of LocalResourceFile))
-            For Each Entry As LocalResourceFile In LocalResourceLoader.Output
+            For Each Entry As LocalResourceFile In Output
                 Dim SearchSources As New List(Of SearchSource)
                 SearchSources.Add(New SearchSource(Entry.Display, 1))
                 SearchSources.Add(New SearchSource(Entry.File.Name, 1))
@@ -820,7 +1158,7 @@ Install:
                 If Entry.Description IsNot Nothing AndAlso Entry.Description <> "" Then
                     SearchSources.Add(New SearchSource(Entry.Description, 0.4))
                 End If
-                If Entry.Project IsNot Nothing Then
+                If Category = ResourceCategory.Mods AndAlso Entry.Project IsNot Nothing Then
                     If Entry.Project.RawName <> Entry.Display Then SearchSources.Add(New SearchSource(Entry.Project.RawName, 1))
                     If Entry.Project.TranslatedName <> Entry.Project.RawName Then SearchSources.Add(New SearchSource(Entry.Project.TranslatedName, 1))
                     If Entry.Project.Description <> Entry.Description Then SearchSources.Add(New SearchSource(Entry.Project.Description, 0.4))

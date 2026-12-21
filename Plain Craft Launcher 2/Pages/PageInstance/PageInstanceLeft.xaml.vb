@@ -11,13 +11,9 @@ Public Class PageInstanceLeft
     End Sub
 
     Public Sub RefreshModDisabled() Handles Me.Loaded
-        If Instance IsNot Nothing AndAlso Instance.Modable Then
-            ItemMod.Visibility = Visibility.Visible
-            ItemModDisabled.Visibility = Visibility.Collapsed
-        Else
-            ItemMod.Visibility = Visibility.Collapsed
-            ItemModDisabled.Visibility = Visibility.Visible
-        End If
+        ' 资源管理整合了模组、材质包、光影、数据包与崩溃日志，所有版本都可以进入
+        ItemMod.Visibility = Visibility.Visible
+        ItemModDisabled.Visibility = Visibility.Collapsed
     End Sub
 
 #Region "页面切换"

@@ -5,6 +5,8 @@ Public Module LocalResourceLoaders
     Private Sub LocalResourceFileLoad(Loader As LoaderTask(Of String, List(Of LocalResourceFile)))
         Try
             RunInUiWait(Sub() If FrmInstanceMod IsNot Nothing Then FrmInstanceMod.Load.ShowProgress = False)
+            Dim Category As PageInstanceMod.ResourceCategory = PageInstanceMod.DetectCategory(Loader.Input)
+            Dim IsMod As Boolean = Category = PageInstanceMod.ResourceCategory.Mods
 
             '等待 Mod 更新完成
             If PageInstanceMod.UpdatingInstanceModFolders.Contains(Loader.Input) Then
@@ -21,26 +23,27 @@ Public Module LocalResourceLoaders
                 FrmInstanceMod.LoaderRun(LoaderFolderRunType.UpdateOnly)
             End If
 
-            '获取 Mod 文件夹下的可用文件列表
+            '获取文件夹下的可用文件列表
             Dim ModFileList As New List(Of String)
             If DirectoryUtils.Exists(Loader.Input) Then
-                For Each File In DirectoryUtils.EnumerateFiles(Loader.Input, True)
-                    If Not PathUtils.IsSame(PathUtils.RemoveLastPart(File), Loader.Input) Then
-                        '仅当 Forge 1.13- 且文件夹名与版本号相同时，才加载该子文件夹下的 Mod
-                        If Not (PageInstanceLeft.Instance IsNot Nothing AndAlso PageInstanceLeft.Instance.Version.ModLoaders.HasFlagF(ModLoaders.Forge) AndAlso
-                                PageInstanceLeft.Instance.Version.Vanilla.Major < 13 AndAlso
-                                PathUtils.GetLastPart(PathUtils.RemoveLastPart(File)) = $"1.{PageInstanceLeft.Instance.Version.Vanilla.Major}.{PageInstanceLeft.Instance.Version.Vanilla.Build}") Then
-                            Continue For
+                If IsMod Then
+                    For Each File In DirectoryUtils.EnumerateFiles(Loader.Input, True)
+                        If Not PathUtils.IsSame(PathUtils.RemoveLastPart(File), Loader.Input) Then
+                            '仅当 Forge 1.13- 且文件夹名与版本号相同时，才加载该子文件夹下的 Mod
+                            If Not (PageInstanceLeft.Instance IsNot Nothing AndAlso PageInstanceLeft.Instance.Version.ModLoaders.HasFlagF(ModLoaders.Forge) AndAlso
+                                    PageInstanceLeft.Instance.Version.Vanilla.Major < 13 AndAlso
+                                    PathUtils.GetLastPart(PathUtils.RemoveLastPart(File)) = $"1.{PageInstanceLeft.Instance.Version.Vanilla.Major}.{PageInstanceLeft.Instance.Version.Vanilla.Build}") Then
+                                Continue For
+                            End If
                         End If
-                    End If
-                    Static IsModFile As Func(Of String, Boolean) =
-                    Function(FullName As String)
-                        If FullName Is Nothing Then Return False
-                        If {"disabled", "old"}.Contains(PathUtils.GetExtension(FullName)) Then FullName = PathUtils.GetFileNameWithoutExtension(FullName)
-                        Return {"jar", "zip", "litemod"}.Contains(PathUtils.GetExtension(FullName))
-                    End Function
-                    If IsModFile(File) Then ModFileList.Add(File)
-                Next
+                        If IsCategoryFile(File, Category) Then ModFileList.Add(File)
+                    Next
+                Else
+                    '材质包、光影、数据包与崩溃日志仅读取当前文件夹的第一层文件
+                    For Each File In Directory.GetFiles(Loader.Input)
+                        If IsCategoryFile(File, Category) Then ModFileList.Add(File)
+                    Next
+                End If
             End If
 
             '获取本地文件缓存
@@ -69,7 +72,7 @@ Public Module LocalResourceLoaders
                 Dim DumpMod As LocalResourceFile = ModList.FirstOrDefault(Function(m) m.EnabledName = ModEntry.EnabledName) '存在两个文件，名称相同，但一个启用一个禁用
                 If DumpMod IsNot Nothing Then
                     Dim DisabledMod As LocalResourceFile = If(DumpMod.IsEnabled, ModEntry, DumpMod)
-                    Logger.Warn($"重复的 Mod 文件：{DumpMod.File.Name} 与 {ModEntry.File.Name}，已忽略 {DisabledMod.File.Name}")
+                    Logger.Warn($"重复的资源文件：{DumpMod.File.Name} 与 {ModEntry.File.Name}，已忽略 {DisabledMod.File.Name}")
                     If DisabledMod Is ModEntry Then
                         Continue For
                     Else
@@ -78,24 +81,51 @@ Public Module LocalResourceLoaders
                 End If
                 ModList.Add(ModEntry)
             Next
-            Logger.Info($"共发现 {ModList.Count} 个 Mod")
+            Logger.Info($"共发现 {ModList.Count} 个{PageInstanceMod.GetCategoryDisplayName(Category)}")
 
             '排序
-            ModList = ModList.OrderBy(Function(m) m.File.Name).ToList
+            If Category = PageInstanceMod.ResourceCategory.CrashLog Then
+                ModList = ModList.OrderByDescending(Function(m) m.File.LastWriteTime).ThenBy(Function(m) m.File.Name).ToList
+            Else
+                ModList = ModList.OrderBy(Function(m) m.File.Name).ToList
+            End If
 
             '回设
             If Loader.IsCanceled Then Return
             Loader.Output = ModList
 
-            '开始联网加载
-            'TODO: 添加信息获取中提示
-            LocalResourceOnlineLoader.Start((ModList, Cache, PageInstanceLeft.Instance.Version), IsForceRestart:=True)
+            '仅 Mod 需要联网加载详情与检查更新
+            If IsMod AndAlso ModList.Any() AndAlso PageInstanceLeft.Instance IsNot Nothing Then
+                LocalResourceOnlineLoader.Start((ModList, Cache, PageInstanceLeft.Instance.Version), IsForceRestart:=True)
+            End If
 
         Catch ex As Exception
-            Logger.Warn(ex, "Mod 列表加载失败")
+            Logger.Warn(ex, "本地资源列表加载失败")
             Throw
         End Try
     End Sub
+
+    ''' <summary>
+    ''' 判断文件是否属于指定的资源管理分类。
+    ''' </summary>
+    Public Function IsCategoryFile(FullName As String, Category As PageInstanceMod.ResourceCategory) As Boolean
+        If String.IsNullOrEmpty(FullName) Then Return False
+        Dim CheckName As String = FullName
+        If {"disabled", "old"}.Contains(PathUtils.GetExtension(CheckName).Lower) Then CheckName = PathUtils.GetFileNameWithoutExtension(CheckName)
+        Dim Ext As String = PathUtils.GetExtension(CheckName).Lower
+        Select Case Category
+            Case PageInstanceMod.ResourceCategory.Mods
+                Return {"jar", "zip", "litemod"}.Contains(Ext)
+            Case PageInstanceMod.ResourceCategory.ResourcePack,
+                 PageInstanceMod.ResourceCategory.ShaderPack,
+                 PageInstanceMod.ResourceCategory.DataPack
+                Return Ext = "zip"
+            Case PageInstanceMod.ResourceCategory.CrashLog
+                Return {"txt", "log", "gz"}.Contains(Ext)
+            Case Else
+                Return False
+        End Select
+    End Function
 
     '联网加载 Mod 详情
     Public LocalResourceOnlineLoader As New LoaderTask(Of (ModList As List(Of LocalResourceFile), Cache As JObject, Target As McVersion), Integer)("LocalResourceOnlineLoader", AddressOf LocalResourceOnlineLoad)

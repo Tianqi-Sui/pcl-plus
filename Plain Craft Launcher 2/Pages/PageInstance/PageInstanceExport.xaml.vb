@@ -42,7 +42,32 @@ Public Class PageInstanceExport
         ReloadAllSubOptions()
         RefreshAllOptionsUI()
         RefreshJavaInfo()
+        InitCloneDefaults()
         PanBack.ScrollToHome()
+    End Sub
+
+    Private Sub InitCloneDefaults()
+        Try
+            Dim Instance = PageInstanceLeft.Instance
+            If Instance Is Nothing Then Return
+            Dim BaseName As String = Instance.Name & " - 副本"
+            Dim Candidate As String = BaseName
+            Dim VersionsDir As String = McFolderSelected & "versions\"
+            Dim Index As Integer = 2
+            While Directory.Exists(VersionsDir & Candidate)
+                Candidate = BaseName & " " & Index
+                Index += 1
+            End While
+            TextCloneName.Text = Candidate
+            TextCloneName.HintText = BaseName
+            TextCloneDescription.Text = ReadIni(Instance.PathVersion & "PCL\Setup.ini", "CustomInfo", "")
+            TextCloneDescription.HintText = "可选，显示在版本选择列表中"
+            CheckCloneSaves.Checked = True
+            CheckCloneResourcePacks.Checked = True
+            CheckCloneMods.Checked = True
+        Catch ex As Exception
+            Logger.Warn(ex, "初始化克隆版本默认值失败")
+        End Try
     End Sub
 
 #Region "子选项"
@@ -780,5 +805,144 @@ Public Class PageInstanceExport
     Private Sub CheckAdvancedModrinth_Change(sender As Object, user As Boolean) Handles CheckAdvancedModrinth.Change, CheckOptionsPcl.Change
         HintModrinthFormat.Visibility = (CheckAdvancedModrinth.Checked AndAlso CheckOptionsPcl.Checked).ToVisibility
     End Sub
+
+#Region "克隆版本"
+
+    Private Sub BtnClone_Click() Handles BtnClone.Click
+        Dim Source = PageInstanceLeft.Instance
+        If Source Is Nothing Then Return
+        If McInstanceLock.IsLocked(Source) Then
+            Hint("该版本正在被修改，请稍后再克隆！", HintType.Red)
+            Return
+        End If
+        Dim NewName As String = If(TextCloneName.Text, "").Trim()
+        If String.IsNullOrEmpty(NewName) Then
+            Hint("请输入新版本的名称！", HintType.Red)
+            TextCloneName.Focus()
+            Return
+        End If
+        If NewName = "." OrElse NewName = ".." OrElse NewName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 Then
+            Hint("版本名称包含非法字符，请重新输入！", HintType.Red)
+            TextCloneName.Focus()
+            Return
+        End If
+        Dim NewPath As String = PathUtils.AddSlashSuffix(Path.Combine(PathUtils.RemoveLastPart(Source.PathVersion), NewName))
+        If Directory.Exists(NewPath) Then
+            Hint("已存在同名版本，请更换版本名称！", HintType.Red)
+            TextCloneName.Focus()
+            Return
+        End If
+
+        Dim NewDescription As String = If(TextCloneDescription.Text, "").Trim()
+        Dim KeepSaves As Boolean = CheckCloneSaves.Checked
+        Dim KeepResourcePacks As Boolean = CheckCloneResourcePacks.Checked
+        Dim KeepMods As Boolean = CheckCloneMods.Checked
+        Dim DataRoot As String = PathUtils.AddSlashSuffix(Source.PathIndie)
+        Dim Succeeded As Boolean = False
+        Try
+            Directory.CreateDirectory(NewPath)
+
+            ' 复制版本核心文件，排除存档、资源包与 Mod，稍后按勾选项处理
+            CopyDirectoryFiltered(Source.PathVersion, NewPath, {"saves", "resourcepacks", "texturepacks", "mods"})
+
+            ' 按勾选项从版本数据目录复制（未开启版本隔离时数据目录为共享的 .minecraft）
+            If KeepSaves Then CopyDirectoryIfExists(DataRoot & "saves\", NewPath & "saves\")
+            If KeepResourcePacks Then
+                CopyDirectoryIfExists(DataRoot & "resourcepacks\", NewPath & "resourcepacks\")
+                CopyDirectoryIfExists(DataRoot & "texturepacks\", NewPath & "texturepacks\")
+            End If
+            If KeepMods Then CopyDirectoryIfExists(DataRoot & "mods\", NewPath & "mods\")
+
+            ' 更新版本 JSON 的 id 与文件名
+            Try
+                Dim OldJsonPath As String = Source.GetJsonPath()
+                If Not String.IsNullOrEmpty(OldJsonPath) AndAlso File.Exists(OldJsonPath) Then
+                    Dim JsonObj As JObject = FileUtils.ReadAsJson(OldJsonPath)
+                    JsonObj("id") = NewName
+                    Dim OldJsonName As String = Path.GetFileName(OldJsonPath)
+                    Dim NewJsonPath As String = NewPath & NewName & ".json"
+                    If Not String.Equals(OldJsonName, NewName & ".json", StringComparison.OrdinalIgnoreCase) AndAlso File.Exists(NewPath & OldJsonName) Then
+                        File.Delete(NewPath & OldJsonName)
+                    End If
+                    FileUtils.Write(NewJsonPath, JsonObj.ToString)
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "克隆版本时更新版本 JSON 失败")
+            End Try
+
+            ' 重命名 jar 与 natives 文件夹
+            Try
+                Dim OldJar As String = NewPath & Source.Name & ".jar"
+                If File.Exists(OldJar) AndAlso Not String.Equals(Source.Name, NewName, StringComparison.OrdinalIgnoreCase) Then
+                    File.Move(OldJar, NewPath & NewName & ".jar")
+                End If
+                Dim OldNatives As String = NewPath & Source.Name & "-natives"
+                If Directory.Exists(OldNatives) AndAlso Not String.Equals(Source.Name, NewName, StringComparison.OrdinalIgnoreCase) Then
+                    Directory.Move(OldNatives, NewPath & NewName & "-natives")
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "克隆版本时重命名版本附属文件失败")
+            End Try
+
+            ' 处理版本设置：替换路径、启用版本隔离并写入描述
+            Dim SetupDir As String = NewPath & "PCL\"
+            Dim SetupPath As String = SetupDir & "Setup.ini"
+            Directory.CreateDirectory(SetupDir)
+            Try
+                If File.Exists(SetupPath) Then
+                    Dim SetupText As String = File.ReadAllText(SetupPath)
+                    SetupText = SetupText.Replace(Source.PathVersion, NewPath)
+                    File.WriteAllText(SetupPath, SetupText)
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "克隆版本时替换版本设置路径失败")
+            End Try
+            WriteIni(SetupPath, "VersionArgumentIndieV2", True)
+            WriteIni(SetupPath, "CustomInfo", NewDescription)
+
+            ' 刷新版本列表缓存
+            WriteIni(McFolderSelected & "PCL.ini", "InstanceCache", "")
+            LoaderFolderRun(McInstanceListLoader, McFolderSelected, LoaderFolderRunType.ForceRun, MaxDepth:=1, ExtraPath:="versions\")
+            Succeeded = True
+            Logger.Info($"已克隆版本 {Source.Name} → {NewName}")
+            Hint("版本克隆成功：" & NewName, HintType.Green)
+            InitCloneDefaults()
+        Catch ex As Exception
+            Logger.Error(ex, $"克隆版本 {Source.Name} 失败", LogBehavior.Alert)
+            Hint("克隆版本失败：" & ex.Message, HintType.Red)
+        Finally
+            If Not Succeeded AndAlso Directory.Exists(NewPath) Then
+                Try
+                    Directory.Delete(NewPath, True)
+                Catch ex As Exception
+                    Logger.Warn(ex, "清理克隆失败产生的残留文件夹失败")
+                End Try
+            End If
+        End Try
+    End Sub
+
+    Private Shared Sub CopyDirectoryIfExists(SourceDir As String, TargetDir As String)
+        If Not Directory.Exists(SourceDir) Then Return
+        CopyDirectoryFiltered(SourceDir, TargetDir, New String() {})
+    End Sub
+
+    Private Shared Sub CopyDirectoryFiltered(SourceDir As String, TargetDir As String, ExcludedTopDirs As String())
+        Directory.CreateDirectory(TargetDir)
+        Dim SrcRoot As String = PathUtils.AddSlashSuffix(SourceDir)
+        For Each FilePath In Directory.GetFiles(SrcRoot)
+            File.Copy(FilePath, Path.Combine(TargetDir, Path.GetFileName(FilePath)), True)
+        Next
+        For Each SubDir In Directory.GetDirectories(SrcRoot)
+            Dim DirName As String = Path.GetFileName(SubDir)
+            If ExcludedTopDirs IsNot Nothing AndAlso ExcludedTopDirs.Any(Function(Name) Name.Equals(DirName, StringComparison.OrdinalIgnoreCase)) Then Continue For
+            Try
+                If (File.GetAttributes(SubDir) And FileAttributes.ReparsePoint) = FileAttributes.ReparsePoint Then Continue For
+            Catch
+            End Try
+            CopyDirectoryFiltered(SubDir, Path.Combine(TargetDir, DirName), New String() {})
+        Next
+    End Sub
+
+#End Region
 
 End Class

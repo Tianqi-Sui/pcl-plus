@@ -106,6 +106,12 @@
                             <TextBlock x:Name="TxtCustomColorHex" Grid.Column="4" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Opacity="0.6" Text="#3A8ED0" />
                         </Grid>
                         <local:MyCheckBox local:SettingService.Key="UiLauncherLogo" Text="打开启动器时显示 PCL 图标" Margin="-1,0,0,1" Height="22" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="-1,15,0,2">
+                            <local:MyButton x:Name="BtnCustomizationExport" Text="个性化导出" Height="30" MinWidth="112" Padding="13,0" ColorType="Highlight"
+                                            ToolTip="将配色、背景图片、背景音乐、标题栏、主页及全部个性化配置导出为 zip 到 PCL\OUT" />
+                            <local:MyButton x:Name="BtnCustomizationImport" Text="个性化导入" Height="30" MinWidth="112" Padding="13,0" Margin="10,0,0,0"
+                                            ToolTip="从 PCL+ 个性化配置压缩包中恢复全部个性化配置" />
+                        </StackPanel>
                     </StackPanel>
                     <Border Background="#DDDDDDDD" Margin="-8,23,-5,28" CornerRadius="4" Name="PanLauncherHide" Visibility="Collapsed">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">

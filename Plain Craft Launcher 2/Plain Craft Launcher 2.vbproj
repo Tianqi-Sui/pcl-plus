@@ -403,6 +403,7 @@
       <DependentUpon>PageSetupUI.xaml</DependentUpon>
     </Compile>
     <Compile Include="Pages\PageSetup\SettingService.vb" />
+    <Compile Include="Pages\PageSetup\SetupTransfer.vb" />
     <Compile Include="Pages\PageSpeedLeft.xaml.vb">
       <DependentUpon>PageSpeedLeft.xaml</DependentUpon>
     </Compile>

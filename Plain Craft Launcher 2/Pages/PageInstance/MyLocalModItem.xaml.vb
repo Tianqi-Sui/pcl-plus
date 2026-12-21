@@ -336,41 +336,56 @@ Public Class MyLocalModItem
         End If
         '标题与描述
         Dim DescFileName As String = PathUtils.GetFileNameWithoutExtension(Entry.EnabledName)
-        Dim NewDescription As String
-        If Settings.Get(Of Integer)("ToolModLocalNameStyle") = 1 Then
-            '标题显示文件名，详情显示译名
-            '标题
+        Dim EntryCategory = PageInstanceMod.DetectCategory(Entry.File.DirectoryName)
+        If Entry.Project Is Nothing AndAlso EntryCategory <> PageInstanceMod.ResourceCategory.Mods Then
+            '非 Mod 资源直接显示文件名、类型与大小
             Title = DescFileName
             SubTitle = ""
-            '描述
-            If Entry.Project Is Nothing Then
-                NewDescription = Entry.Display
-            Else
-                Dim Titles = Entry.Project.GetControlTitle(False)
-                NewDescription = Titles.Title & Titles.SubTitle
-            End If
-            NewDescription = NewDescription.Replace("  |  ", " / ")
-            If Entry.Version IsNot Nothing Then NewDescription &= $" ({Entry.Version})"
+            Dim SizeText As String = ""
+            Try
+                SizeText = StringUtils.FormatByteSize(Entry.File.Length)
+            Catch
+            End Try
+            Dim TypeName As String = PageInstanceMod.GetCategoryDisplayName(EntryCategory)
+            Description = TypeName & If(String.IsNullOrEmpty(SizeText), "", "  ·  " & SizeText) &
+                If(EntryCategory = PageInstanceMod.ResourceCategory.CrashLog, "", If(Entry.IsEnabled, "  ·  已启用", "  ·  已禁用"))
         Else
-            '标题显示译名，详情显示文件名
-            '标题
-            If Entry.Project Is Nothing Then
-                Title = Entry.Display
-                SubTitle = If(Entry.Version Is Nothing, "", "  |  " & Entry.Version)
+            Dim NewDescription As String
+            If Settings.Get(Of Integer)("ToolModLocalNameStyle") = 1 Then
+                '标题显示文件名，详情显示译名
+                '标题
+                Title = DescFileName
+                SubTitle = ""
+                '描述
+                If Entry.Project Is Nothing Then
+                    NewDescription = Entry.Display
+                Else
+                    Dim Titles = Entry.Project.GetControlTitle(False)
+                    NewDescription = Titles.Title & Titles.SubTitle
+                End If
+                NewDescription = NewDescription.Replace("  |  ", " / ")
+                If Entry.Version IsNot Nothing Then NewDescription &= $" ({Entry.Version})"
             Else
-                Dim Titles = Entry.Project.GetControlTitle(False)
-                Title = Titles.Title
-                SubTitle = Titles.SubTitle & If(Entry.Version Is Nothing, "", "  |  " & Entry.Version)
+                '标题显示译名，详情显示文件名
+                '标题
+                If Entry.Project Is Nothing Then
+                    Title = Entry.Display
+                    SubTitle = If(Entry.Version Is Nothing, "", "  |  " & Entry.Version)
+                Else
+                    Dim Titles = Entry.Project.GetControlTitle(False)
+                    Title = Titles.Title
+                    SubTitle = Titles.SubTitle & If(Entry.Version Is Nothing, "", "  |  " & Entry.Version)
+                End If
+                '描述
+                NewDescription = DescFileName
             End If
-            '描述
-            NewDescription = DescFileName
+            If Entry.Project IsNot Nothing Then
+                NewDescription += ": " & Entry.Project.Description.ReplaceLineEndings("")
+            ElseIf Entry.Description IsNot Nothing Then
+                NewDescription += ": " & Entry.Description.ReplaceLineEndings("")
+            End If
+            Description = NewDescription
         End If
-        If Entry.Project IsNot Nothing Then
-            NewDescription += ": " & Entry.Project.Description.ReplaceLineEndings("")
-        ElseIf Entry.Description IsNot Nothing Then
-            NewDescription += ": " & Entry.Description.ReplaceLineEndings("")
-        End If
-        Description = NewDescription
         If Checked Then
             LabTitle.SetResourceReference(TextBlock.ForegroundProperty, If(Entry.IsEnabled, "ColorBrush2", "ColorBrush5"))
         Else

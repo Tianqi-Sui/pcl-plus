@@ -21,7 +21,7 @@ Public Class LocalResourceFile
     ''' </summary>
     Public ReadOnly Property IsEnabled As Boolean
         Get
-            Return {".jar", ".zip", ".litemod"}.Contains(File.Extension.Lower)
+            Return {".jar", ".zip", ".litemod", ".txt", ".log", ".gz"}.Contains(File.Extension.Lower)
         End Get
     End Property
     ''' <summary>
