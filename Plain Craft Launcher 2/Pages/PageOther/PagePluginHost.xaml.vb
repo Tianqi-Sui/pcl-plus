@@ -27,6 +27,16 @@ Public Class PagePluginHost
     Private _refreshingUi As Boolean = False
     Private _enterHooked As Boolean = False
 
+    Private Class PluginCheckLimit
+        Public Group As String
+        Public Max As Integer
+        Public CounterName As String
+        Public UnitText As String
+        Public Message As String
+        Public Items As New List(Of CheckBox)
+    End Class
+    Private ReadOnly _checkLimits As New Dictionary(Of String, PluginCheckLimit)(StringComparer.OrdinalIgnoreCase)
+
     Public Sub New(PluginId As String)
         InitializeComponent()
         _pluginId = PluginId
@@ -125,6 +135,7 @@ Public Class PagePluginHost
 
         '收集所有控件（具名控件 + Tag 指令）
         _named.Clear()
+        _checkLimits.Clear()
         Dim all As New List(Of FrameworkElement)
         CollectElements(root, all)
         For Each el In all
@@ -133,6 +144,9 @@ Public Class PagePluginHost
         For Each el In all
             ApplyThemeColor(el)
             WireElement(el)
+        Next
+        For Each lim In _checkLimits.Values
+            RefreshCheckLimit(lim)
         Next
         PanPluginContent.Children.Add(root)
 
@@ -228,7 +242,52 @@ Public Class PagePluginHost
                     _clashVpnCheck = cb
                     AddHandler cb.Click, AddressOf ClashVpnCheck_Click
                 End If
+            Case "limit"
+                ' limit|分组|最多可选数|计数文本控件名|单位|超限提示
+                If parts.Length < 6 Then Return
+                Dim grp = parts(1).Trim()
+                Dim maxN As Integer
+                If Not Integer.TryParse(parts(2).Trim(), maxN) OrElse maxN <= 0 Then Return
+                Dim counterName = parts(3).Trim()
+                Dim unitText = parts(4).Trim()
+                Dim limitMsg = parts(5).Trim()
+                Dim lim As PluginCheckLimit = Nothing
+                If Not _checkLimits.TryGetValue(grp, lim) Then
+                    lim = New PluginCheckLimit With {.Group = grp, .Max = maxN, .CounterName = counterName, .UnitText = unitText, .Message = limitMsg}
+                    _checkLimits(grp) = lim
+                End If
+                lim.Items.Add(cb)
+                AddHandler cb.Click, Sub(s, ev)
+                                           Try
+                                               Dim checkedCount = lim.Items.Where(Function(x) x.IsChecked.GetValueOrDefault()).Count()
+                                               If cb.IsChecked.GetValueOrDefault() AndAlso checkedCount > lim.Max Then
+                                                   cb.IsChecked = False
+                                                   Hint(If(String.IsNullOrEmpty(lim.Message), "最多只能选择 " & lim.Max & " 项", lim.Message), HintType.Red)
+                                               End If
+                                               RefreshCheckLimit(lim)
+                                           Catch ex As Exception
+                                               Logger.Warn("处理选择数量上限失败")
+                                           End Try
+                                       End Sub
         End Select
+    End Sub
+
+    Private Sub RefreshCheckLimit(lim As PluginCheckLimit)
+        Dim counter = Ctl(Of TextBlock)(lim.CounterName)
+        If counter Is Nothing Then Return
+        Dim picked As New List(Of String)
+        For Each chk In lim.Items
+            If chk.IsChecked.GetValueOrDefault() Then
+                Dim label = Convert.ToString(chk.Content)
+                If Not String.IsNullOrEmpty(label) Then picked.Add(label)
+            End If
+        Next
+        Dim head = "已选 " & picked.Count & " / " & lim.Max & " " & lim.UnitText
+        If picked.Count > 0 Then
+            counter.Text = head & "：" & String.Join("、", picked)
+        Else
+            counter.Text = head
+        End If
     End Sub
 
     Private Sub WireButton(btn As Button)
@@ -346,7 +405,8 @@ Public Class PagePluginHost
                 Dim argTemplate = parts(2)
                 Dim statusName = parts(3).Trim()
                 Dim comboName = If(parts.Length >= 5, parts(4).Trim(), "")
-                AddHandler btn.Click, Sub(s, ev) RunPluginTool(btn, exeRel, argTemplate, statusName, comboName)
+                Dim imageName = If(parts.Length >= 6, parts(5).Trim(), "")
+                AddHandler btn.Click, Sub(s, ev) RunPluginTool(btn, exeRel, argTemplate, statusName, comboName, imageName)
         End Select
     End Sub
 
@@ -360,8 +420,9 @@ Public Class PagePluginHost
     '''   ITEM|显示文字|值   向下拉框添加一项（值写入 ComboBoxItem.Tag）
     '''   SELECT|值          选中下拉框中对应值的项
     '''   HINT|green/red|文本 左下角提示
+    '''   IMAGE|图片路径     显示到 tool 指令第 6 个参数指定的 Image 控件
     ''' </summary>
-    Private Sub RunPluginTool(btn As Button, ExeRel As String, ArgTemplate As String, StatusName As String, ComboName As String)
+    Private Sub RunPluginTool(btn As Button, ExeRel As String, ArgTemplate As String, StatusName As String, ComboName As String, Optional ImageName As String = "")
         Dim target As String
         Try
             target = ModPluginManager.ResolvePluginPath(_entry, ExeRel)
@@ -375,6 +436,7 @@ Public Class PagePluginHost
         End If
         Dim comboBox As ComboBox = If(String.IsNullOrEmpty(ComboName), Nothing, Ctl(Of ComboBox)(ComboName))
         Dim statusBox As TextBlock = If(String.IsNullOrEmpty(StatusName), Nothing, Ctl(Of TextBlock)(StatusName))
+        Dim imageBox As Image = If(String.IsNullOrEmpty(ImageName), Nothing, Ctl(Of Image)(ImageName))
         Dim args As String
         Try
             args = BuildToolArguments(ArgTemplate)
@@ -451,7 +513,23 @@ Public Class PagePluginHost
                                                  Next
                                                  If comboBox.SelectedIndex < 0 AndAlso comboBox.Items.Count > 0 Then comboBox.SelectedIndex = 0
                                              End Sub)
-                                 ElseIf t.StartsWith("HINT|") Then
+                                 ElseIf t.StartsWith("SET|") Then
+                                    ' SET|控件名|值：回写页面控件（TextBox / TextBlock）
+                                    Dim sp = t.Split(New Char() {"|"c}, 3)
+                                    If sp.Length >= 3 Then
+                                        Dim targetName = sp(1).Trim()
+                                        Dim val = sp(2)
+                                        RunInUi(Sub()
+                                                    Dim tb0 = Ctl(Of TextBox)(targetName)
+                                                    If tb0 IsNot Nothing Then
+                                                        tb0.Text = val
+                                                        Return
+                                                    End If
+                                                    Dim txt0 = Ctl(Of TextBlock)(targetName)
+                                                    If txt0 IsNot Nothing Then txt0.Text = val
+                                                End Sub)
+                                    End If
+                                ElseIf t.StartsWith("HINT|") Then
                                      Dim hp = t.Split(New Char() {"|"c}, 3)
                                      If hp.Length >= 3 Then
                                          hadHint = True
@@ -459,6 +537,11 @@ Public Class PagePluginHost
                                          Dim htxt = hp(2)
                                          RunInUi(Sub() Hint(htxt, htype))
                                      End If
+                                 ElseIf t.StartsWith("IMAGE|") Then
+                                     Dim imgPath = t.Substring(6).Trim()
+                                     RunInUi(Sub()
+                                                 If imageBox IsNot Nothing Then ApplyToolImage(imageBox, imgPath)
+                                             End Sub)
                                  ElseIf t.StartsWith("LOG|") Then
                                      Logger.Warn("插件工具 " & _pluginId & "：" & t.Substring(4))
                                  End If
@@ -498,6 +581,22 @@ Public Class PagePluginHost
                                  End Sub)
                      End Try
                  End Sub)
+    End Sub
+
+    Private Sub ApplyToolImage(imageBox As Image, FilePath As String)
+        Try
+            If String.IsNullOrEmpty(FilePath) OrElse Not IO.File.Exists(FilePath) Then Return
+            Dim bmp As New BitmapImage()
+            bmp.BeginInit()
+            bmp.CacheOption = BitmapCacheOption.OnLoad
+            bmp.UriSource = New Uri(FilePath, UriKind.Absolute)
+            bmp.DecodePixelWidth = 1280
+            bmp.EndInit()
+            bmp.Freeze()
+            imageBox.Source = bmp
+        Catch ex As Exception
+            Logger.Warn("加载插件工具输出图片失败：" & FilePath)
+        End Try
     End Sub
 
     Private Function GetToolControlValue(Name As String) As String

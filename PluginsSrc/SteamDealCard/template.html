@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>{{PAGE_TITLE}}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
+    color: #eef3fa;
+    background: #080c12;
+    -webkit-font-smoothing: antialiased;
+  }
+  .poster {
+    position: relative;
+    width: 1280px; height: 720px;
+    padding: 18px 28px 12px;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    background:
+      radial-gradient(900px 480px at 88% -12%, rgba(255, 120, 45, 0.18), transparent 62%),
+      radial-gradient(760px 520px at -4% 104%, rgba(48, 190, 130, 0.14), transparent 60%),
+      linear-gradient(135deg, #0b111a 0%, #0d131d 46%, #080b10 100%);
+  }
+  .bg-art {
+    position: absolute; inset: -40px;
+    background: url("{{BG_IMAGE}}") center 40% / cover no-repeat;
+    filter: blur(26px) brightness(0.19) saturate(1.18);
+    opacity: 0.64;
+    transform: scale(1.12);
+  }
+  .bg-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.026) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.026) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent 72%);
+  }
+  .poster > * { position: relative; z-index: 2; }
+
+  /* ---------- Header ---------- */
+  header { height: 52px; display: flex; align-items: center; justify-content: space-between; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .steam-mark {
+    width: 43px; height: 43px; border-radius: 12px; flex: none;
+    background: linear-gradient(145deg, #1b2838 0%, #2a475e 100%);
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.14);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .steam-mark svg { width: 29px; height: 29px; }
+  .brand-text { min-width: 0; }
+  .brand-text h1 {
+    font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif;
+    font-size: 26px; font-weight: 800; letter-spacing: 1.2px; line-height: 1.05;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: linear-gradient(90deg, #ffffff 0%, #dce9f8 55%, #7be5a9 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .brand-text h1 span { color: #62e38b; -webkit-text-fill-color: #62e38b; }
+  .brand-text .sub { margin-top: 4px; font-size: 11px; color: #9bb0c7; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand-text .sub b { color: #62e38b; font-weight: 600; }
+  .head-right { display: flex; align-items: center; gap: 8px; flex: none; margin-left: 12px; }
+  .pill {
+    height: 29px; padding: 0 12px; border-radius: 999px;
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.11);
+    color: #c4d3e5; font-size: 11.5px; letter-spacing: 0.3px; white-space: nowrap;
+  }
+  .pill.gold { color: #ffd76b; border-color: rgba(255,207,74,0.32); background: rgba(255,207,74,0.09); }
+  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: #50d578; box-shadow: 0 0 8px #50d578; }
+
+  /* ---------- Filter bar ---------- */
+  .filterbar {
+    height: 40px; margin-top: 8px; padding: 0 12px; flex: none;
+    border-radius: 11px;
+    background: linear-gradient(100deg, rgba(34,46,64,0.86), rgba(16,23,34,0.86));
+    border: 1px solid rgba(255,255,255,0.10);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), 0 6px 16px rgba(0,0,0,0.22);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .filter-left { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+  .fb-title {
+    display: flex; align-items: center; gap: 5px; flex: none;
+    font-size: 11px; font-weight: 700; color: #90a8c2; letter-spacing: 1px;
+    margin-right: 4px; white-space: nowrap;
+  }
+  .fb-title svg { width: 12px; height: 12px; }
+  .fchip {
+    height: 25px; padding: 0 8px 0 10px; border-radius: 7px; flex: none;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 700; white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .fchip b {
+    width: 14px; height: 14px; border-radius: 4px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 500; line-height: 1; opacity: 0.72;
+  }
+  .fchip.orange { color: #ffb782; background: rgba(255,138,74,0.13); border-color: rgba(255,138,74,0.40); }
+  .fchip.orange b { background: rgba(255,138,74,0.18); }
+  .fchip.green { color: #74e69c; background: rgba(80,213,120,0.12); border-color: rgba(80,213,120,0.38); }
+  .fchip.green b { background: rgba(80,213,120,0.18); }
+  .fchip.red { color: #ff8a82; background: rgba(255,92,86,0.13); border-color: rgba(255,92,86,0.38); }
+  .fchip.red b { background: rgba(255,92,86,0.18); }
+  .fchip.blue { color: #76ccff; background: rgba(74,168,255,0.13); border-color: rgba(74,168,255,0.38); }
+  .fchip.blue b { background: rgba(74,168,255,0.18); }
+  .fchip.gold { color: #ffd76b; background: rgba(255,207,74,0.11); border-color: rgba(255,207,74,0.34); }
+  .fchip.gold b { background: rgba(255,207,74,0.18); }
+  .fchip.add {
+    color: #92a9c2; border: 1px dashed rgba(160,188,220,0.38);
+    background: rgba(255,255,255,0.025); font-weight: 500; padding: 0 10px;
+  }
+  .filter-right { display: flex; align-items: center; gap: 7px; font-size: 10.8px; color: #8ea4bc; white-space: nowrap; flex: none; }
+  .filter-right b { color: #e8f2ff; font-weight: 700; }
+  .filter-right .hit { color: #62e38b; font-weight: 700; }
+  .filter-right .editable {
+    padding: 2px 7px; border-radius: 5px; font-size: 10px;
+    color: #c8d8ea; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+  }
+
+  /* ---------- Stats ---------- */
+  .stats { height: 34px; margin-top: 8px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+  .stat {
+    border-radius: 9px; padding: 0 12px;
+    background: linear-gradient(135deg, rgba(29,41,59,0.70), rgba(16,24,36,0.70));
+    border: 1px solid rgba(255,255,255,0.085);
+    display: flex; align-items: center; justify-content: space-between; min-width: 0;
+  }
+  .stat .label { font-size: 10.2px; color: #879db6; letter-spacing: 0.7px; white-space: nowrap; }
+  .stat .val { font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-size: 17px; font-weight: 700; letter-spacing: 0.4px; color: #e8f2ff; white-space: nowrap; }
+  .stat .val small { font-size: 10px; font-weight: 400; color: #9db1c9; margin-left: 2px; letter-spacing: 0; }
+  .stat .val.green { color: #62e38b; }
+  .stat .val.orange { color: #ff9a62; }
+  .stat .val.blue { color: #6cc4ff; }
+  .stat .val.gold { color: #ffd76b; }
+
+  /* ---------- Main ---------- */
+  main { flex: 1; margin-top: 10px; display: flex; gap: 16px; min-height: 0; }
+
+  /* Hero */
+  .hero {
+    width: 610px; height: 100%; flex: none;
+    border-radius: 16px; overflow: hidden;
+    background: linear-gradient(160deg, rgba(22,31,44,0.95), rgba(12,17,25,0.97));
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 18px 42px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08);
+    display: flex; flex-direction: column;
+  }
+  .hero-art { position: relative; height: 210px; flex: none; overflow: hidden; background: #14201a; }
+  .hero-art > img.art { width: 100%; height: 100%; object-fit: cover; object-position: 56% 44%; display: block; }
+  .hero-art::after {
+    content: ""; position: absolute; inset: 0;
+    background:
+      linear-gradient(to bottom, rgba(8,12,18,0.20) 0%, rgba(8,12,18,0.00) 36%, rgba(12,17,25,0.86) 88%, #111824 100%),
+      linear-gradient(to right, rgba(8,12,18,0.48) 0%, transparent 42%);
+  }
+  .hero-art .focus-tag {
+    position: absolute; left: 14px; top: 13px; z-index: 3;
+    padding: 5px 11px; border-radius: 7px; max-width: 410px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: rgba(9,13,20,0.82); border: 1px solid rgba(255,255,255,0.16);
+    color: #ffd76b; font-size: 11.5px; font-weight: 700; letter-spacing: 1.2px;
+    backdrop-filter: blur(8px);
+  }
+  .hero-art .art-off {
+    position: absolute; right: 14px; top: 13px; z-index: 3;
+    min-width: 78px; height: 78px; padding: 0 8px; border-radius: 14px;
+    background: linear-gradient(150deg, #ff5c38 0%, #e62e2e 55%, #b8142b 100%);
+    border: 1px solid rgba(255,255,255,0.28);
+    box-shadow: 0 8px 22px rgba(230,46,46,0.45), inset 0 1px 0 rgba(255,255,255,0.28);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; transform: rotate(3deg);
+  }
+  .hero-art .art-off b { font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-size: 28px; line-height: 0.95; letter-spacing: -0.5px; white-space: nowrap; }
+  .hero-art .art-off span { font-size: 10px; letter-spacing: 1.5px; opacity: 0.9; margin-top: 3px; white-space: nowrap; }
+  .hero-art .art-off.nopard { background: linear-gradient(150deg, #31465d 0%, #223247 55%, #172232 100%); box-shadow: 0 8px 22px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.18); }
+  .hero-art .art-off.nopard b { font-size: 19px; letter-spacing: 1px; }
+  .hero-art .art-off.free { background: linear-gradient(150deg, #3fd67a 0%, #1fa85e 55%, #147a48 100%); box-shadow: 0 8px 22px rgba(31,168,94,0.4), inset 0 1px 0 rgba(255,255,255,0.28); }
+  .hero-art .art-off.free b { font-size: 21px; letter-spacing: 1px; }
+  .hero-art .art-caption {
+    position: absolute; left: 16px; bottom: 9px; z-index: 3; max-width: 480px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-family: "Bahnschrift", sans-serif; font-size: 10px; letter-spacing: 2px;
+    color: rgba(255,255,255,0.72); text-shadow: 0 1px 5px rgba(0,0,0,0.8);
+  }
+
+  .hero-body { flex: 1; padding: 8px 18px 12px; display: flex; flex-direction: column; min-height: 0; }
+  .hero-title-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .hero-title { font-size: 27px; font-weight: 800; letter-spacing: 0.5px; color: #fff; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 370px; flex: none; }
+  .hero-en { font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-size: 11px; letter-spacing: 1.2px; color: #7e95af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero-desc { margin-top: 4px; font-size: 11.8px; line-height: 1.5; color: #b6c6d9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 35px; }
+  .tag-row { display: flex; gap: 6px; margin-top: 6px; overflow: hidden; height: 21px; }
+  .tag {
+    padding: 2px 8px; border-radius: 5px; font-size: 10.5px; color: #cbd9e9; flex: none; white-space: nowrap;
+    background: rgba(255,255,255,0.065); border: 1px solid rgba(255,255,255,0.1);
+  }
+  .tag.gold { color: #ffd76b; background: rgba(255,207,74,0.10); border-color: rgba(255,207,74,0.28); }
+  .tag.blue { color: #76ccff; background: rgba(74,168,255,0.10); border-color: rgba(74,168,255,0.28); }
+  .tag.green { color: #74e69c; background: rgba(80,213,120,0.10); border-color: rgba(80,213,120,0.28); }
+  .tag.orange { color: #ffb782; background: rgba(255,138,74,0.10); border-color: rgba(255,138,74,0.28); }
+
+  .hero-meta {
+    margin-top: 7px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 4px 12px;
+    padding: 6px 10px; border-radius: 9px;
+    background: rgba(255,255,255,0.038); border: 1px solid rgba(255,255,255,0.07);
+    font-size: 10.8px;
+  }
+  .hero-meta .row { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; min-width: 0; }
+  .hero-meta .k { color: #8398b0; flex: none; }
+  .hero-meta .v { color: #e3edf9; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .hero-meta .v.green { color: #62e38b; }
+  .hero-meta .v.gold { color: #ffd76b; }
+  .hero-meta .v.blue { color: #6cc4ff; }
+
+  .hero-price { margin-top: auto; display: flex; align-items: center; gap: 11px; padding-top: 7px; }
+  .price-main { display: flex; align-items: baseline; gap: 4px; flex: none; }
+  .price-main .cur { font-size: 17px; font-weight: 700; color: #62e38b; margin-right: -1px; }
+  .price-main .now { font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-size: 37px; font-weight: 800; color: #62e38b; line-height: 1; letter-spacing: -0.5px; text-shadow: 0 0 22px rgba(98,227,139,0.24); white-space: nowrap; }
+  .price-main.nodiscount .cur, .price-main.nodiscount .now { color: #ffd76b; text-shadow: none; }
+  .price-main.freetext .now { font-size: 30px; }
+  .price-side { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: none; }
+  .price-side .old { font-size: 12px; color: #8194ab; text-decoration: line-through; white-space: nowrap; }
+  .price-side .save { font-size: 10.5px; color: #ffb36b; font-weight: 600; white-space: nowrap; }
+  .price-side .note { font-size: 10.8px; color: #93a9c1; white-space: nowrap; }
+  .match-note {
+    margin-left: auto; display: flex; align-items: center; gap: 5px;
+    font-size: 10.2px; color: #93a9c1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .match-note .check {
+    width: 15px; height: 15px; border-radius: 50%; flex: none;
+    background: rgba(80,213,120,0.16); border: 1px solid rgba(80,213,120,0.42);
+    color: #62e38b; font-size: 10px; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  /* Side */
+  .side { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; }
+  .side-head { height: 22px; display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; gap: 8px; }
+  .side-head h2 { font-size: 16px; font-weight: 800; letter-spacing: 0.8px; color: #f2f7ff; white-space: nowrap; }
+  .side-head h2::before { content: ""; display: inline-block; width: 4px; height: 14px; border-radius: 2px; background: linear-gradient(#62e38b,#ffcf4a); margin-right: 7px; vertical-align: -1px; }
+  .side-head span { font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-size: 9.8px; letter-spacing: 1px; color: #7d93ad; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; }
+  .deal {
+    border-radius: 12px; overflow: hidden;
+    background: linear-gradient(160deg, rgba(25,36,52,0.90), rgba(13,19,29,0.94));
+    border: 1px solid rgba(255,255,255,0.10);
+    box-shadow: 0 10px 24px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.06);
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  }
+  .deal-art { position: relative; height: 102px; flex: none; overflow: hidden; background: #172232; }
+  .deal-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .deal-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 55%, rgba(10,15,23,0.74) 100%); }
+  .deal-art .off {
+    position: absolute; right: 8px; top: 8px; z-index: 2;
+    padding: 3px 7px; border-radius: 6px;
+    font-family: "Bahnschrift", sans-serif; font-size: 14.5px; font-weight: 800; letter-spacing: 0.2px;
+    background: linear-gradient(145deg, #ff653e, #d92733); color: #fff;
+    box-shadow: 0 3px 10px rgba(217,39,51,0.45); border: 1px solid rgba(255,255,255,0.22);
+  }
+  .deal-art .rank {
+    position: absolute; left: 8px; bottom: 5px; z-index: 2; max-width: 180px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-size: 9.2px; color: rgba(255,255,255,0.84); letter-spacing: 1px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+  }
+  .deal-body { flex: 1; padding: 5px 10px 7px; display: flex; flex-direction: column; min-height: 0; }
+  .deal-title { font-size: 14.5px; font-weight: 800; color: #f4f8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+  .deal-meta { margin-top: 3px; display: flex; align-items: center; gap: 5px; font-size: 9.8px; color: #8da3bb; white-space: nowrap; overflow: hidden; }
+  .deal-meta .rate { color: #6fe492; font-weight: 600; }
+  .deal-meta .sep { color: #4d6178; }
+  .deal-bottom { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 5px; }
+  .deal-price { display: flex; align-items: baseline; gap: 3px; min-width: 0; }
+  .deal-price .cur { font-size: 11px; font-weight: 700; color: #62e38b; }
+  .deal-price .now { font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-size: 23px; font-weight: 800; color: #62e38b; line-height: 1; letter-spacing: -0.3px; white-space: nowrap; }
+  .deal-price .old { font-size: 10px; color: #7d91a8; text-decoration: line-through; margin-left: 2px; white-space: nowrap; }
+  .deal-save { font-size: 9.6px; color: #ffb36b; font-weight: 600; white-space: nowrap; padding-bottom: 1px; }
+
+  .ticker { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; flex: none; }
+  .tick {
+    height: 26px; padding: 0 9px; border-radius: 7px;
+    background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.075);
+    display: flex; align-items: center; gap: 6px; min-width: 0;
+    font-size: 10.2px; color: #cddbeb;
+  }
+  .tick .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .tick .off { font-family: "Bahnschrift", sans-serif; font-weight: 800; color: #ff805f; font-size: 11.5px; }
+  .tick .now { font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-weight: 800; color: #62e38b; font-size: 12.5px; white-space: nowrap; }
+  .tick .old { font-size: 9px; color: #73869c; text-decoration: line-through; white-space: nowrap; }
+
+  /* Footer */
+  footer { height: 20px; margin-top: 7px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 9.6px; color: #6f8298; letter-spacing: 0.3px; }
+  footer .left { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  footer .right { display: flex; align-items: center; gap: 7px; white-space: nowrap; flex: none; }
+  footer .pcl { color: #ffcf4a; font-weight: 700; letter-spacing: 0.6px; }
+  footer .divider { color: #3f5064; }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="bg-art"></div>
+  <div class="bg-grid"></div>
+
+  <header>
+    <div class="brand">
+      <div class="steam-mark">
+        <svg viewBox="0 0 64 64" fill="none">
+          <circle cx="32" cy="32" r="29" fill="#1b2838" stroke="#9cc9ff" stroke-width="1.6" opacity="0.85"/>
+          <path d="M18 41L29.5 33.5C28.2 32.2 27.5 30.4 27.5 28.4C27.5 24.4 30.7 21.2 34.7 21.2C37.6 21.2 40.1 22.9 41.2 25.4L35.4 28.8C34.6 28.3 33.7 28.1 32.8 28.3C31.3 28.6 30.3 29.9 30.4 31.4C30.5 32.7 31.4 33.8 32.6 34.2L26.2 38L20.2 38.7L18 41Z" fill="#dce9f8"/>
+          <circle cx="40.2" cy="25.2" r="7.2" fill="#9cc9ff"/>
+          <circle cx="40.2" cy="25.2" r="3.4" fill="#1b2838"/>
+          <path d="M22 46L29 36.5L34 38.5L25.5 49L22 46Z" fill="#66c0f4"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>STEAM 折扣速报 <span>·</span> {{TITLE_SUFFIX}}</h1>
+        <div class="sub">{{SUBTITLE_HTML}}</div>
+      </div>
+    </div>
+    <div class="head-right">
+      <div class="pill"><span class="dot"></span> {{COUNT_PILL}}</div>
+      <div class="pill gold">{{DATE_PILL}}</div>
+    </div>
+  </header>
+
+  <div class="filterbar">
+    <div class="filter-left">
+      <span class="fb-title">
+        <svg viewBox="0 0 16 16" fill="none"><path d="M2 3H14L9.6 8.2V12.4L6.4 13.8V8.2L2 3Z" stroke="#9eb5cf" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        {{FILTER_LABEL}}
+      </span>
+      {{CHIPS_HTML}}
+      <span class="fchip add">＋ 添加标签</span>
+    </div>
+    <div class="filter-right">{{MATCH_HTML}} <span class="editable">编辑筛选</span></div>
+  </div>
+
+  <div class="stats">{{STATS_HTML}}</div>
+
+  <main>
+    {{HERO_HTML}}
+
+    <section class="side">
+      <div class="side-head">
+        <h2>{{SIDE_TITLE}}</h2>
+        <span>{{SIDE_SUB}}</span>
+      </div>
+      <div class="grid">{{CARDS_HTML}}</div>
+      <div class="ticker">{{TICKERS_HTML}}</div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="left">{{FOOTER_FILTER}}</div>
+    <div class="right"><span class="pcl">PCL+</span><span>Steam 折扣速报</span><span class="divider">|</span><span>PCL+ 插件自动生成 · {{DATE_DOT}}</span></div>
+  </footer>
+</div>
+</body>
+</html>
