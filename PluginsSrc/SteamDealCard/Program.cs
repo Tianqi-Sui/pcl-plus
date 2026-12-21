@@ -1593,17 +1593,14 @@ namespace PclSteamDealCard
 
         private static bool RenderWithBrowser(string browser, string htmlPath, string outPath, string profileDir)
         {
-            try
-            {
-                if (File.Exists(outPath)) File.Delete(outPath);
-            }
-            catch { }
+            string tempOut = Path.Combine(WorkDir, "shot_" + Guid.NewGuid().ToString("N") + ".png");
+            try { if (File.Exists(tempOut)) File.Delete(tempOut); } catch { }
             string htmlUri = new Uri(htmlPath).AbsoluteUri;
             StringBuilder args = new StringBuilder();
-            args.Append("--headless=new --disable-gpu --hide-scrollbars --no-first-run --no-default-browser-check --disable-extensions --disable-sync --force-device-scale-factor=1 --window-size=1280,720");
+            args.Append("--headless=new --disable-gpu --hide-scrollbars --no-first-run --no-default-browser-check --disable-extensions --disable-sync --disable-component-update --disable-default-apps --disable-background-networking --force-device-scale-factor=1 --window-size=1280,720");
             args.Append(" --user-data-dir=\"").Append(profileDir).Append("\"");
             args.Append(" --allow-file-access-from-files --run-all-compositor-stages-before-draw --virtual-time-budget=3200");
-            args.Append(" --screenshot=\"").Append(outPath).Append("\"");
+            args.Append(" --screenshot=\"").Append(tempOut).Append("\"");
             args.Append(" \"").Append(htmlUri).Append("\"");
             ProcessStartInfo psi = new ProcessStartInfo();
             psi.FileName = browser;
@@ -1612,24 +1609,125 @@ namespace PclSteamDealCard
             psi.CreateNoWindow = true;
             psi.RedirectStandardError = true;
             psi.RedirectStandardOutput = true;
-            using (Process p = Process.Start(psi))
+            Process p = null;
+            try
             {
-                try { p.StandardOutput.ReadToEndAsync(); p.StandardError.ReadToEndAsync(); } catch { }
-                if (!p.WaitForExit(30000))
+                p = Process.Start(psi);
+                if (p == null) return false;
+                try
                 {
-                    try { p.Kill(); } catch { }
+                    // 持续排空输出流，避免浏览器因管道写满卡住；同时允许启动器进程提前退出后截图继续写入
+                    p.OutputDataReceived += delegate { };
+                    p.ErrorDataReceived += delegate { };
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                }
+                catch { }
+                Stopwatch sw = Stopwatch.StartNew();
+                DateTime exitedAt = DateTime.MinValue;
+                long lastLen = -1;
+                int stable = 0;
+                bool ok = false;
+                // Edge 的启动进程有时会先退出，真正的渲染进程 2~4 秒后才把截图写完；
+                // 因此不能只看进程退出，而要轮询截图文件直到写完且大小稳定。
+                while (sw.ElapsedMilliseconds < 25000)
+                {
+                    long len = 0;
+                    try
+                    {
+                        if (File.Exists(tempOut)) len = new FileInfo(tempOut).Length;
+                    }
+                    catch { len = 0; }
+                    if (len > 20000)
+                    {
+                        if (len == lastLen) stable++;
+                        else { lastLen = len; stable = 0; }
+                        if (stable >= 2) { ok = true; break; }
+                    }
+                    bool exited;
+                    try { exited = p.HasExited; } catch { exited = true; }
+                    if (exited)
+                    {
+                        if (exitedAt == DateTime.MinValue) exitedAt = DateTime.UtcNow;
+                        else if ((DateTime.UtcNow - exitedAt).TotalMilliseconds > 8000) break;
+                    }
+                    Thread.Sleep(150);
+                }
+                if (!ok)
+                {
+                    KillProcessTree(p);
                     return false;
                 }
-                Thread.Sleep(300);
-                return File.Exists(outPath) && new FileInfo(outPath).Length > 20000;
+                try { if (!p.HasExited) p.WaitForExit(1500); } catch { }
+                // 复制到最终路径（重试几次，避免浏览器还没释放文件句柄）
+                for (int i = 0; i < 12; i++)
+                {
+                    try
+                    {
+                        File.Copy(tempOut, outPath, true);
+                        return true;
+                    }
+                    catch { Thread.Sleep(150); }
+                }
+                return false;
             }
+            catch
+            {
+                KillProcessTree(p);
+                return false;
+            }
+            finally
+            {
+                try { if (File.Exists(tempOut)) File.Delete(tempOut); } catch { }
+            }
+        }
+
+        private static void KillProcessTree(Process p)
+        {
+            if (p == null) return;
+            try
+            {
+                if (p.HasExited) return;
+                ProcessStartInfo k = new ProcessStartInfo("taskkill.exe", "/PID " + p.Id.ToString(Inv) + " /T /F");
+                k.UseShellExecute = false;
+                k.CreateNoWindow = true;
+                k.RedirectStandardOutput = true;
+                k.RedirectStandardError = true;
+                using (Process kp = Process.Start(k))
+                {
+                    if (kp != null)
+                    {
+                        try { kp.StandardOutput.ReadToEnd(); kp.StandardError.ReadToEnd(); } catch { }
+                        try { kp.WaitForExit(3000); } catch { }
+                    }
+                }
+            }
+            catch
+            {
+                try { if (!p.HasExited) p.Kill(); } catch { }
+            }
+        }
+
+        private static string MakeUniqueOutPath(string path)
+        {
+            if (!File.Exists(path)) return path;
+            string dir = Path.GetDirectoryName(path) ?? "";
+            string name = Path.GetFileNameWithoutExtension(path);
+            string ext = Path.GetExtension(path);
+            for (int i = 2; i < 1000; i++)
+            {
+                string p = Path.Combine(dir, name + "_" + i.ToString(Inv) + ext);
+                if (!File.Exists(p)) return p;
+            }
+            return Path.Combine(dir, name + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + ext);
         }
 
         private static int RenderAndReport(string html, string outPath, string summaryName)
         {
             Directory.CreateDirectory(WorkDir);
-            string htmlPath = Path.Combine(WorkDir, "card.html");
+            string htmlPath = Path.Combine(WorkDir, "card_" + Guid.NewGuid().ToString("N") + ".html");
             File.WriteAllText(htmlPath, html, new UTF8Encoding(false));
+            outPath = MakeUniqueOutPath(outPath);
             string browser = FindBrowser();
             if (browser == "")
             {
@@ -1639,11 +1737,13 @@ namespace PclSteamDealCard
             bool ok = RenderWithBrowser(browser, htmlPath, outPath, EdgeProfileDir);
             if (!ok)
             {
-                // 换一个临时 profile 再试一次，避免残留进程锁定
-                string tmpProfile = Path.Combine(WorkDir, "edge_profile_retry");
+                // 换一个全新临时 profile 再试一次，避免残留进程或并发启动占用同一个 profile
+                string tmpProfile = Path.Combine(WorkDir, "edge_profile_retry_" + Guid.NewGuid().ToString("N"));
                 try { Directory.CreateDirectory(tmpProfile); } catch { }
                 ok = RenderWithBrowser(browser, htmlPath, outPath, tmpProfile);
+                try { Directory.Delete(tmpProfile, true); } catch { }
             }
+            try { if (File.Exists(htmlPath)) File.Delete(htmlPath); } catch { }
             if (!ok)
             {
                 Fail("图片渲染失败（无头浏览器未生成文件），请稍后重试。");
